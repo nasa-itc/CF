@@ -30,13 +30,27 @@
 #include "cf_app.h"
 #include "cf_utils.h"
 
+typedef enum
+{
+    CF_ChanAction_Status_SUCCESS = 0,
+    CF_ChanAction_Status_ERROR   = -1
+} CF_ChanAction_Status_t;
+
+/**
+ * Checks if the channel action was successful
+ */
+static inline bool CF_ChanAction_Status_IS_SUCCESS(CF_ChanAction_Status_t stat)
+{
+    return (stat == CF_ChanAction_Status_SUCCESS);
+}
+
 /**
  * @brief A callback function for use with CF_DoChanAction()
  *
  * @param chan_num The CF channel number, for statistics purposes
  * @param context  Opaque object passed through from initial call
  */
-typedef int (*CF_ChanActionFn_t)(uint8 chan_num, void *context);
+typedef CF_ChanAction_Status_t (*CF_ChanActionFn_t)(uint8 chan_num, void *context);
 
 /**
  * @brief An object to use with channel-scope actions requiring only a boolean argument
@@ -72,9 +86,45 @@ typedef struct CF_ChanAction_SuspResArg
  */
 typedef struct CF_ChanAction_BoolMsgArg
 {
-    const CF_UnionArgsCmd_t *msg;
-    bool                     barg;
+    const CF_UnionArgs_Payload_t *data;
+    bool                          barg;
 } CF_ChanAction_BoolMsgArg_t;
+
+/**
+ * @brief An object to use with channel-scope actions that require the message value
+ *
+ * This combines a boolean action arg with the command message value
+ */
+typedef struct CF_ChanAction_MsgArg
+{
+    const CF_UnionArgs_Payload_t *data;
+} CF_ChanAction_MsgArg_t;
+
+/************************************************************************/
+/** @brief Send CF housekeeping packet
+ *
+ * @par Description
+ *      The command to send the CF housekeeping packet
+ *
+ * @par Assumptions, External Events, and Notes:
+ *      None
+ *
+ * @param msg   Pointer to command message
+ */
+CFE_Status_t CF_SendHkCmd(const CF_SendHkCmd_t *msg);
+
+/************************************************************************/
+/** @brief CF wakeup function
+ *
+ * @par Description
+ *       Performs a single engine cycle for each wakeup
+ *
+ * @par Assumptions, External Events, and Notes:
+ *       None
+ *
+ * @param msg   Pointer to command message
+ */
+CFE_Status_t CF_WakeupCmd(const CF_WakeupCmd_t *msg);
 
 /************************************************************************/
 /** @brief The no-operation command.
@@ -90,7 +140,7 @@ typedef struct CF_ChanAction_BoolMsgArg
  *
  * @param msg   Pointer to command message
  */
-void CF_CmdNoop(CFE_SB_Buffer_t *msg);
+CFE_Status_t CF_NoopCmd(const CF_NoopCmd_t *msg);
 
 /************************************************************************/
 /** @brief The reset counters command.
@@ -106,7 +156,7 @@ void CF_CmdNoop(CFE_SB_Buffer_t *msg);
  *
  * @param msg   Pointer to command message
  */
-void CF_CmdReset(CFE_SB_Buffer_t *msg);
+CFE_Status_t CF_ResetCountersCmd(const CF_ResetCountersCmd_t *msg);
 
 /************************************************************************/
 /** @brief Ground command to start a file transfer.
@@ -121,7 +171,7 @@ void CF_CmdReset(CFE_SB_Buffer_t *msg);
  * @param msg   Pointer to command message
  *
  */
-void CF_CmdTxFile(CFE_SB_Buffer_t *msg);
+CFE_Status_t CF_TxFileCmd(const CF_TxFileCmd_t *msg);
 
 /************************************************************************/
 /** @brief Ground command to start directory playback.
@@ -135,7 +185,7 @@ void CF_CmdTxFile(CFE_SB_Buffer_t *msg);
  *
  * @param msg   Pointer to command message
  */
-void CF_CmdPlaybackDir(CFE_SB_Buffer_t *msg);
+CFE_Status_t CF_PlaybackDirCmd(const CF_PlaybackDirCmd_t *msg);
 
 /************************************************************************/
 /** @brief Common logic for all channel-based commands.
@@ -149,15 +199,16 @@ void CF_CmdPlaybackDir(CFE_SB_Buffer_t *msg);
  * @par Assumptions, External Events, and Notes:
  *       cmd must not be NULL, errstr must not be NULL, fn must be a valid function, context may be NULL.
  *
- * @param cmd       Pointer to command being processed
+ * @param data      Pointer to payload being processed
  * @param errstr    String to be included in the EVS event if command should fail
  * @param fn        Callback action function to invoke for each affected channel
  * @param context   Opaque pointer to pass through to callback (not used in this function)
  *
  * @returns The return value from the given action function.
- *
+ * @retval CF_ChanAction_Status_ERROR on error
  */
-int CF_DoChanAction(CF_UnionArgsCmd_t *cmd, const char *errstr, CF_ChanActionFn_t fn, void *context);
+CF_ChanAction_Status_t
+CF_DoChanAction(const CF_UnionArgs_Payload_t *data, const char *errstr, CF_ChanActionFn_t fn, void *context);
 
 /************************************************************************/
 /** @brief Channel action to set the frozen bit for a channel.
@@ -166,11 +217,11 @@ int CF_DoChanAction(CF_UnionArgsCmd_t *cmd, const char *errstr, CF_ChanActionFn_
  *       context must not be NULL.
  *
  * @param chan_num  channel number
- * @param context   Pointer to object passed through from initial call
+ * @param arg       context pointer to object, must be CF_ChanAction_BoolArg_t*
  *
- * @returns Always succeeds, so returns 0.
+ * @returns Always succeeds, so returns CF_ChanAction_Status_SUCCESS.
  */
-int CF_DoFreezeThaw(uint8 chan_num, const CF_ChanAction_BoolArg_t *context);
+CF_ChanAction_Status_t CF_DoFreezeThaw(uint8 chan_num, void *arg);
 
 /************************************************************************/
 /** @brief Freeze a channel.
@@ -180,7 +231,7 @@ int CF_DoFreezeThaw(uint8 chan_num, const CF_ChanAction_BoolArg_t *context);
  *
  * @param msg   Pointer to command message
  */
-void CF_CmdFreeze(CFE_SB_Buffer_t *msg);
+CFE_Status_t CF_FreezeCmd(const CF_FreezeCmd_t *msg);
 
 /************************************************************************/
 /** @brief Thaw a channel.
@@ -190,7 +241,7 @@ void CF_CmdFreeze(CFE_SB_Buffer_t *msg);
  *
  * @param msg   Pointer to command message
  */
-void CF_CmdThaw(CFE_SB_Buffer_t *msg);
+CFE_Status_t CF_ThawCmd(const CF_ThawCmd_t *msg);
 
 /************************************************************************/
 /** @brief Search for a transaction across all channels.
@@ -218,7 +269,7 @@ CF_Transaction_t *CF_FindTransactionBySequenceNumberAllChannels(CF_TransactionSe
  * @par Assumptions, External Events, and Notes:
  *       cmd must not be NULL, fn must be a valid function, context may be NULL.
  *
- * @param cmd       Pointer to the command message
+ * @param data      Pointer to payload being processed
  * @param cmdstr    String to include in any generated EVS events
  * @param fn        Callback function to invoke for each matched transaction
  * @param context   Opaque object to pass through to the callback
@@ -226,18 +277,21 @@ CF_Transaction_t *CF_FindTransactionBySequenceNumberAllChannels(CF_TransactionSe
  * @returns returns the number of transactions acted upon
  *
  */
-int CF_TsnChanAction(CF_TransactionCmd_t *cmd, const char *cmdstr, CF_TsnChanAction_fn_t fn, void *context);
+int32 CF_TsnChanAction(const CF_Transaction_Payload_t *data,
+                       const char                     *cmdstr,
+                       CF_TsnChanAction_fn_t           fn,
+                       void                           *context);
 
 /************************************************************************/
 /** @brief Set the suspended bit in a transaction.
  *
  * @par Assumptions, External Events, and Notes:
- *       t must not be NULL. context must not be NULL.
+ *       txn must not be NULL. context must not be NULL.
  *
- * @param t         Pointer to the transaction object
+ * @param txn         Pointer to the transaction object
  * @param context   Pointer to CF_ChanAction_SuspResArg_t structure from initial call
  */
-void CF_DoSuspRes_Txn(CF_Transaction_t *t, CF_ChanAction_SuspResArg_t *context);
+void CF_DoSuspRes_Txn(CF_Transaction_t *txn, CF_ChanAction_SuspResArg_t *context);
 
 /************************************************************************/
 /** @brief Handle transaction suspend and resume commands.
@@ -247,12 +301,12 @@ void CF_DoSuspRes_Txn(CF_Transaction_t *t, CF_ChanAction_SuspResArg_t *context);
  *       It uses the CF_TsnChanAction() function to perform the command.
  *
  * @par Assumptions, External Events, and Notes:
- *       cmd must not be NULL.
+ *       payload must not be NULL.
  *
- * @param cmd       Pointer to the command message
+ * @param payload   Pointer to the command message
  * @param action    Action to take (suspend or resume)
  */
-void CF_DoSuspRes(CF_TransactionCmd_t *cmd, uint8 action);
+void CF_DoSuspRes(const CF_Transaction_Payload_t *payload, uint8 action);
 
 /************************************************************************/
 /** @brief Handle transaction suspend command.
@@ -262,7 +316,7 @@ void CF_DoSuspRes(CF_TransactionCmd_t *cmd, uint8 action);
  *
  * @param msg   Pointer to command message
  */
-void CF_CmdSuspend(CFE_SB_Buffer_t *msg);
+CFE_Status_t CF_SuspendCmd(const CF_SuspendCmd_t *msg);
 
 /************************************************************************/
 /** @brief Handle transaction resume command.
@@ -272,7 +326,7 @@ void CF_CmdSuspend(CFE_SB_Buffer_t *msg);
  *
  * @param msg   Pointer to command message
  */
-void CF_CmdResume(CFE_SB_Buffer_t *msg);
+CFE_Status_t CF_ResumeCmd(const CF_ResumeCmd_t *msg);
 
 /************************************************************************/
 /** @brief tsn chan action to cancel a transaction.
@@ -280,12 +334,12 @@ void CF_CmdResume(CFE_SB_Buffer_t *msg);
  * This helper function is used with CF_TsnChanAction() to cancel matched transactions
  *
  * @par Assumptions, External Events, and Notes:
- *       t must not be NULL.
+ *       txn must not be NULL.
  *
- * @param t        Pointer to transaction object
+ * @param txn        Pointer to transaction object
  * @param ignored  Not used by this function
  */
-void CF_CmdCancel_Txn(CF_Transaction_t *t, void *ignored);
+void CF_Cancel_TxnCmd(CF_Transaction_t *txn, void *ignored);
 
 /************************************************************************/
 /** @brief Handle a cancel ground command.
@@ -295,7 +349,7 @@ void CF_CmdCancel_Txn(CF_Transaction_t *t, void *ignored);
  *
  * @param msg   Pointer to command message
  */
-void CF_CmdCancel(CFE_SB_Buffer_t *msg);
+CFE_Status_t CF_CancelCmd(const CF_CancelCmd_t *msg);
 
 /************************************************************************/
 /** @brief tsn chan action to abandon a transaction.
@@ -303,12 +357,12 @@ void CF_CmdCancel(CFE_SB_Buffer_t *msg);
  * This helper function is used with CF_TsnChanAction() to abandon matched transactions
  *
  * @par Assumptions, External Events, and Notes:
- *       msg must not be NULL.
+ *       txn must not be NULL.
  *
- * @param t        Pointer to transaction object
+ * @param txn        Pointer to transaction object
  * @param ignored  Not used by this function
  */
-void CF_CmdAbandon_Txn(CF_Transaction_t *t, void *ignored);
+void CF_Abandon_TxnCmd(CF_Transaction_t *txn, void *ignored);
 
 /************************************************************************/
 /** @brief Handle an abandon ground command.
@@ -318,7 +372,7 @@ void CF_CmdAbandon_Txn(CF_Transaction_t *t, void *ignored);
  *
  * @param msg   Pointer to command message
  */
-void CF_CmdAbandon(CFE_SB_Buffer_t *msg);
+CFE_Status_t CF_AbandonCmd(const CF_AbandonCmd_t *msg);
 
 /************************************************************************/
 /** @brief Sets the dequeue enable/disable flag for a channel.
@@ -327,12 +381,12 @@ void CF_CmdAbandon(CFE_SB_Buffer_t *msg);
  *       context must not be NULL.
  *
  * @param chan_num  channel number
- * @param context   Pointer to object passed through from initial call
+ * @param arg       context pointer to object, must be CF_ChanAction_BoolArg_t*
  *
- * @returns Always succeeds, so returns 0.
+ * @returns Always succeeds, so returns CF_ChanAction_Status_SUCCESS.
  *
  */
-int CF_DoEnableDisableDequeue(uint8 chan_num, const CF_ChanAction_BoolArg_t *context);
+CF_ChanAction_Status_t CF_DoEnableDisableDequeue(uint8 chan_num, void *arg);
 
 /************************************************************************/
 /** @brief Handle an enable dequeue ground command.
@@ -342,7 +396,7 @@ int CF_DoEnableDisableDequeue(uint8 chan_num, const CF_ChanAction_BoolArg_t *con
  *
  * @param msg   Pointer to command message
  */
-void CF_CmdEnableDequeue(CFE_SB_Buffer_t *msg);
+CFE_Status_t CF_EnableDequeueCmd(const CF_EnableDequeueCmd_t *msg);
 
 /************************************************************************/
 /** @brief Handle a disable dequeue ground command.
@@ -352,7 +406,7 @@ void CF_CmdEnableDequeue(CFE_SB_Buffer_t *msg);
  *
  * @param msg   Pointer to command message
  */
-void CF_CmdDisableDequeue(CFE_SB_Buffer_t *msg);
+CFE_Status_t CF_DisableDequeueCmd(const CF_DisableDequeueCmd_t *msg);
 
 /************************************************************************/
 /** @brief Sets the enable/disable flag for the specified polling directory.
@@ -361,13 +415,13 @@ void CF_CmdDisableDequeue(CFE_SB_Buffer_t *msg);
  *       context must not be NULL.
  *
  * @param chan_num  channel number
- * @param context   Pointer to object passed through from initial call
+ * @param arg       context pointer to object, must be CF_ChanAction_BoolMsgArg_t*
  *
  * @returns success/fail status code
- * @retval  0 if successful
- * @retval  -1 if failed
+ * @retval  CF_ChanAction_Status_SUCCESS if successful
+ * @retval  CF_ChanAction_Status_ERROR if failed
  */
-int CF_DoEnableDisablePolldir(uint8 chan_num, const CF_ChanAction_BoolMsgArg_t *context);
+CF_ChanAction_Status_t CF_DoEnableDisablePolldir(uint8 chan_num, void *arg);
 
 /************************************************************************/
 /** @brief Enable a polling dir ground command.
@@ -377,7 +431,7 @@ int CF_DoEnableDisablePolldir(uint8 chan_num, const CF_ChanAction_BoolMsgArg_t *
  *
  * @param msg   Pointer to command message
  */
-void CF_CmdEnablePolldir(CFE_SB_Buffer_t *msg);
+CFE_Status_t CF_EnableDirPollingCmd(const CF_EnableDirPollingCmd_t *msg);
 
 /************************************************************************/
 /** @brief Disable a polling dir ground command.
@@ -387,7 +441,7 @@ void CF_CmdEnablePolldir(CFE_SB_Buffer_t *msg);
  *
  * @param msg   Pointer to command message
  */
-void CF_CmdDisablePolldir(CFE_SB_Buffer_t *msg);
+CFE_Status_t CF_DisableDirPollingCmd(const CF_DisableDirPollingCmd_t *msg);
 
 /************************************************************************/
 /** @brief Purge the history queue for the given channel.
@@ -395,14 +449,14 @@ void CF_CmdDisablePolldir(CFE_SB_Buffer_t *msg);
  * This helper function is used in conjunction with CF_CList_Traverse()
  *
  * @par Assumptions, External Events, and Notes:
- *       n must not be NULL. c must not be NULL.
+ *       node must not be NULL. chan must not be NULL.
  *
- * @param n  Current list node being traversed
- * @param c  Channel pointer passed through as opaque object
+ * @param node  Current list node being traversed
+ * @param arg   Channel pointer passed through as opaque object, must be CF_Channel_t*
  *
  * @returns Always #CF_CLIST_CONT to process all entries
  */
-int CF_PurgeHistory(CF_CListNode_t *n, CF_Channel_t *c);
+CF_CListTraverse_Status_t CF_PurgeHistory(CF_CListNode_t *node, void *arg);
 
 /************************************************************************/
 /** @brief Purge the pending transaction queue.
@@ -410,14 +464,14 @@ int CF_PurgeHistory(CF_CListNode_t *n, CF_Channel_t *c);
  * This helper function is used in conjunction with CF_CList_Traverse()
  *
  * @par Assumptions, External Events, and Notes:
- *       n must not be NULL.
+ *       node must not be NULL.
  *
- * @param n  Current list node being traversed
+ * @param node  Current list node being traversed
  * @param ignored  Not used by this implementation
  *
  * @returns Always #CF_CLIST_CONT to process all entries
  */
-int CF_PurgeTransaction(CF_CListNode_t *n, void *ignored);
+CF_CListTraverse_Status_t CF_PurgeTransaction(CF_CListNode_t *node, void *ignored);
 
 /************************************************************************/
 /** @brief Channel action command to perform purge queue operations.
@@ -430,13 +484,13 @@ int CF_PurgeTransaction(CF_CListNode_t *n, void *ignored);
  *       None
  *
  * @param chan_num  CF channel number
- * @param cmd       Pointer to purge queue command
+ * @param arg       Pointer to purge queue command
  *
  * @returns integer status code indicating success or failure
- * @retval  0 if successful
- * @retval  -1 if error occurred
+ * @retval  CF_ChanAction_Status_SUCCESS if successful
+ * @retval  CF_ChanAction_Status_ERROR on error
  */
-int CF_DoPurgeQueue(uint8 chan_num, CF_UnionArgsCmd_t *cmd);
+CF_ChanAction_Status_t CF_DoPurgeQueue(uint8 chan_num, void *arg);
 
 /************************************************************************/
 /** @brief Ground command to purge either the history or pending queues.
@@ -446,7 +500,7 @@ int CF_DoPurgeQueue(uint8 chan_num, CF_UnionArgsCmd_t *cmd);
  *
  * @param msg   Pointer to command message
  */
-void CF_CmdPurgeQueue(CFE_SB_Buffer_t *msg);
+CFE_Status_t CF_PurgeQueueCmd(const CF_PurgeQueueCmd_t *msg);
 
 /************************************************************************/
 /** @brief Ground command to write a file with queue information.
@@ -456,10 +510,10 @@ void CF_CmdPurgeQueue(CFE_SB_Buffer_t *msg);
  *
  * @param msg   Pointer to command message
  */
-void CF_CmdWriteQueue(CFE_SB_Buffer_t *msg);
+CFE_Status_t CF_WriteQueueCmd(const CF_WriteQueueCmd_t *msg);
 
 /************************************************************************/
-/** @brief Checks if the value is less than or equal to the max pdu size.
+/** @brief Checks if the value is less than or equal to the max PDU size.
  *
  * @par Assumptions, External Events, and Notes:
  *       None
@@ -468,11 +522,11 @@ void CF_CmdWriteQueue(CFE_SB_Buffer_t *msg);
  * @param chan_num  Ignored by this implementation
  *
  * @returns status code indicating if check passed
- * @retval 0 if successful (val is less than or equal to max PDU)
- * @retval 1 if failed (val is greater than max PDU)
+ * @retval CF_ChanAction_Status_SUCCESS if successful (val is less than or equal to max PDU)
+ * @retval CF_ChanAction_Status_ERROR if failed (val is greater than max PDU)
  *
  */
-int CF_CmdValidateChunkSize(uint32 val, uint8 chan_num);
+CF_ChanAction_Status_t CF_ValidateChunkSizeCmd(CF_ChunkSize_t val, uint8 chan_num);
 
 /************************************************************************/
 /** @brief Checks if the value is within allowable range as outgoing packets per wakeup
@@ -484,11 +538,11 @@ int CF_CmdValidateChunkSize(uint32 val, uint8 chan_num);
  * @param chan_num  CF channel number
  *
  * @returns status code indicating if check passed
- * @retval 0 if successful (val is allowable as max packets per wakeup)
- * @retval 1 if failed (val is not allowed)
+ * @retval CF_ChanAction_Status_SUCCESS if successful (val is allowable as max packets per wakeup)
+ * @retval CF_ChanAction_Status_ERROR if failed (val is not allowed)
  *
  */
-int CF_CmdValidateMaxOutgoing(uint32 val, uint8 chan_num);
+CF_ChanAction_Status_t CF_ValidateMaxOutgoingCmd(uint32 val, uint8 chan_num);
 
 /************************************************************************/
 /** @brief Perform a configuration get/set operation.
@@ -502,13 +556,13 @@ int CF_CmdValidateMaxOutgoing(uint32 val, uint8 chan_num);
  * @par Assumptions, External Events, and Notes:
  *       None
  *
- * @param is_set    Whether to get (0) or set (1)
+ * @param is_set    Whether to get (false) or set (true)
  * @param param_id  Parameter ID
  * @param value     Value to get/set
  * @param chan_num  Channel number to operate on
  *
  */
-void CF_CmdGetSetParam(uint8 is_set, CF_GetSet_ValueID_t param_id, uint32 value, uint8 chan_num);
+void CF_GetSetParamCmd(bool is_set, CF_GetSet_ValueID_t param_id, uint32 value, uint8 chan_num);
 
 /************************************************************************/
 /** @brief Ground command to set a configuration parameter.
@@ -518,7 +572,7 @@ void CF_CmdGetSetParam(uint8 is_set, CF_GetSet_ValueID_t param_id, uint32 value,
  *
  * @param msg   Pointer to command message
  */
-void CF_CmdSetParam(CFE_SB_Buffer_t *msg);
+CFE_Status_t CF_SetParamCmd(const CF_SetParamCmd_t *msg);
 
 /************************************************************************/
 /** @brief Ground command to set a configuration parameter.
@@ -528,7 +582,7 @@ void CF_CmdSetParam(CFE_SB_Buffer_t *msg);
  *
  * @param msg   Pointer to command message
  */
-void CF_CmdGetParam(CFE_SB_Buffer_t *msg);
+CFE_Status_t CF_GetParamCmd(const CF_GetParamCmd_t *msg);
 
 /************************************************************************/
 /** @brief Ground command enable engine.
@@ -538,7 +592,7 @@ void CF_CmdGetParam(CFE_SB_Buffer_t *msg);
  *
  * @param msg   Pointer to command message
  */
-void CF_CmdEnableEngine(CFE_SB_Buffer_t *msg);
+CFE_Status_t CF_EnableEngineCmd(const CF_EnableEngineCmd_t *msg);
 
 /************************************************************************/
 /** @brief Ground command disable engine.
@@ -548,16 +602,6 @@ void CF_CmdEnableEngine(CFE_SB_Buffer_t *msg);
  *
  * @param msg   Pointer to command message
  */
-void CF_CmdDisableEngine(CFE_SB_Buffer_t *msg);
-
-/************************************************************************/
-/** @brief Process any ground command contained in the given message.
- *
- * @par Assumptions, External Events, and Notes:
- *       msg must not be NULL.
- *
- * @param msg   Pointer to command message
- */
-void CF_ProcessGroundCommand(CFE_SB_Buffer_t *msg);
+CFE_Status_t CF_DisableEngineCmd(const CF_DisableEngineCmd_t *msg);
 
 #endif

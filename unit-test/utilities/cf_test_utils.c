@@ -19,7 +19,6 @@
 
 #include <stdlib.h>
 #include <math.h>
-#include <time.h>
 
 /* UT includes */
 #include "uttest.h"
@@ -36,17 +35,18 @@ uint16 UT_CF_CapturedEventIDs[4];
 
 void *UT_CF_GetContextBufferImpl(UT_EntryKey_t FuncKey, size_t ReqSize)
 {
-    void * TempPtr;
+    void  *TempPtr;
     size_t ActualSize;
     size_t Position;
-    void * Val;
+    void  *Val;
 
     UT_GetDataBuffer(FuncKey, &TempPtr, &ActualSize, &Position);
 
     if (TempPtr != NULL && (ActualSize % ReqSize) != 0)
     {
         UtAssert_Failed("Setup Error: Actual context buffer size (%lu) does not match required size (%lu)",
-                        (unsigned long)ActualSize, (unsigned long)ReqSize);
+                        (unsigned long)ActualSize,
+                        (unsigned long)ReqSize);
         TempPtr = NULL;
     }
 
@@ -385,6 +385,7 @@ uint32 Any_uint32_Except(uint32 exception)
 int32 Any_int32_LessThan(int32 ceiling)
 {
     int32 random_val;
+    int32 new_ceiling;
 
     if (ceiling > 0)
     {
@@ -392,8 +393,8 @@ int32 Any_int32_LessThan(int32 ceiling)
     }
     else
     {
-        int32 new_ceiling = abs(INT32_MIN - ceiling);
-        random_val        = ceiling - (rand() % new_ceiling);
+        new_ceiling = abs(INT32_MIN - ceiling);
+        random_val  = ceiling - (rand() % new_ceiling);
     }
 
     return random_val;
@@ -442,37 +443,6 @@ int Any_int_Except(int exception)
     while (random_val == exception)
     {
         random_val = Any_int();
-    }
-
-    return random_val;
-}
-
-int Any_int_GreaterThan(int floor) /* NOTE: INTMAX_MAX will fail, and is invalid value */
-{
-    int random_val;
-
-    if (floor > 0)
-    {
-        random_val = (int)(rand() % (INTMAX_MAX - floor - 1)); /* -1 for greater than */
-
-        random_val += floor + 1;
-    }
-    else
-    {
-        bool coin_toss = rand() % 2;
-
-        if (coin_toss == HEADS)
-        {
-            random_val = (int)(rand() % (-floor)); /* floor is negative, -floor inverts to positive */
-            /* 0 to INTMAX_MAX becomes -1 to INTMAX_MIN */
-            random_val *= -1; /* flip sign */
-            random_val += -1; /* subtract 1, 0 becomes -1 */
-        }
-        else
-        {
-            random_val = (int)(rand() % (INTMAX_MAX)); /* floor is negative, random will be positive so any positive (or
-                                                          zero) will work */
-        }
     }
 
     return random_val;
@@ -562,10 +532,11 @@ char *AnyFilenameOfLength(size_t length)
 char *AnyRandomStringOfTextOfLength(size_t length)
 {
     size_t i;
+    int    value;
 
     for (i = 0; i < length; ++i)
     {
-        int value               = 32 + (rand() % 95); /* ASCII 32 to 126 */
+        value                   = 32 + (rand() % 95); /* ASCII 32 to 126 */
         random_length_string[i] = (char)value;
     }
     random_length_string[i] = '\0';
@@ -576,10 +547,11 @@ char *AnyRandomStringOfTextOfLength(size_t length)
 char *AnyRandomStringOfLettersOfLength(size_t length)
 {
     size_t i;
+    int    value;
 
     for (i = 0; i < length; ++i)
     {
-        int value = 65 + (rand() % 26); /* ASCII 65 to 91 */
+        value = 65 + (rand() % 26); /* ASCII 65 to 91 */
 
         if (AnyCoinFlip() == HEADS)
         {
@@ -596,10 +568,11 @@ char *AnyRandomStringOfLettersOfLength(size_t length)
 void AnyRandomStringOfLettersOfLengthCopy(char *random_string, size_t length)
 {
     size_t i;
+    int    value;
 
     for (i = 0; i < (length - 1); ++i)
     {
-        int value = 65 + (rand() % 26); /* ASCII 65 to 91 */
+        value = 65 + (rand() % 26); /* ASCII 65 to 91 */
 
         if (AnyCoinFlip() == HEADS)
         {

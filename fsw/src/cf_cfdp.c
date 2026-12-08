@@ -20,7 +20,7 @@
 /**
  * @file
  *
- *  The CF Application main cfdp engine and pdu parsing implementation
+ *  The CF Application main CFDP engine and PDU parsing implementation
  *
  *  This file contains two sets of functions. The first is what is needed
  *  to deal with CFDP PDUs. Specifically validating them for correctness
@@ -33,7 +33,7 @@
 #include "cfe.h"
 #include "cf_verify.h"
 #include "cf_app.h"
-#include "cf_events.h"
+#include "cf_eventids.h"
 #include "cf_perfids.h"
 #include "cf_cfdp.h"
 #include "cf_utils.h"
@@ -52,8 +52,11 @@
  * See description in cf_cfdp.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-void CF_CFDP_EncodeStart(CF_EncoderState_t *penc, void *msgbuf, CF_Logical_PduBuffer_t *ph, size_t encap_hdr_size,
-                         size_t total_size)
+void CF_CFDP_EncodeStart(CF_EncoderState_t      *penc,
+                         void                   *msgbuf,
+                         CF_Logical_PduBuffer_t *ph,
+                         size_t                  encap_hdr_size,
+                         size_t                  total_size)
 {
     /* Clear the PDU buffer structure to start */
     memset(ph, 0, sizeof(*ph));
@@ -72,7 +75,7 @@ void CF_CFDP_EncodeStart(CF_EncoderState_t *penc, void *msgbuf, CF_Logical_PduBu
     if (total_size > encap_hdr_size)
     {
         penc->codec_state.max_size -= encap_hdr_size;
-        penc->base += encap_hdr_size;
+        penc->base                 += encap_hdr_size;
     }
     else
     {
@@ -86,8 +89,11 @@ void CF_CFDP_EncodeStart(CF_EncoderState_t *penc, void *msgbuf, CF_Logical_PduBu
  * See description in cf_cfdp.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-void CF_CFDP_DecodeStart(CF_DecoderState_t *pdec, const void *msgbuf, CF_Logical_PduBuffer_t *ph, size_t encap_hdr_size,
-                         size_t total_size)
+void CF_CFDP_DecodeStart(CF_DecoderState_t      *pdec,
+                         const void             *msgbuf,
+                         CF_Logical_PduBuffer_t *ph,
+                         size_t                  encap_hdr_size,
+                         size_t                  total_size)
 {
     /* Clear the PDU buffer structure to start */
     memset(ph, 0, sizeof(*ph));
@@ -106,7 +112,7 @@ void CF_CFDP_DecodeStart(CF_DecoderState_t *pdec, const void *msgbuf, CF_Logical
     if (total_size > encap_hdr_size)
     {
         pdec->codec_state.max_size -= encap_hdr_size;
-        pdec->base += encap_hdr_size;
+        pdec->base                 += encap_hdr_size;
     }
     else
     {
@@ -120,10 +126,10 @@ void CF_CFDP_DecodeStart(CF_DecoderState_t *pdec, const void *msgbuf, CF_Logical
  * See description in cf_cfdp.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-void CF_CFDP_ArmAckTimer(CF_Transaction_t *t)
+void CF_CFDP_ArmAckTimer(CF_Transaction_t *txn)
 {
-    CF_Timer_InitRelSec(&t->ack_timer, CF_AppData.config_table->chan[t->chan_num].ack_timer_s);
-    t->flags.com.ack_timer_armed = 1;
+    CF_Timer_InitRelSec(&txn->ack_timer, CF_AppData.config_table->chan[txn->chan_num].ack_timer_s);
+    txn->flags.com.ack_timer_armed = true;
 }
 
 /*----------------------------------------------------------------
@@ -131,10 +137,10 @@ void CF_CFDP_ArmAckTimer(CF_Transaction_t *t)
  * Internal helper routine only, not part of API.
  *
  *-----------------------------------------------------------------*/
-static inline CF_CFDP_Class_t CF_CFDP_GetClass(const CF_Transaction_t *t)
+static inline CF_CFDP_Class_t CF_CFDP_GetClass(const CF_Transaction_t *txn)
 {
-    CF_Assert(t->flags.com.q_index != CF_QueueIdx_FREE);
-    return !!((t->state == CF_TxnState_S2) || (t->state == CF_TxnState_R2));
+    CF_Assert(txn->flags.com.q_index != CF_QueueIdx_FREE);
+    return !!((txn->state == CF_TxnState_S2) || (txn->state == CF_TxnState_R2));
 }
 
 /*----------------------------------------------------------------
@@ -142,12 +148,11 @@ static inline CF_CFDP_Class_t CF_CFDP_GetClass(const CF_Transaction_t *t)
  * Internal helper routine only, not part of API.
  *
  *-----------------------------------------------------------------*/
-static inline int CF_CFDP_IsSender(CF_Transaction_t *t)
+static inline bool CF_CFDP_IsSender(CF_Transaction_t *txn)
 {
-    CF_Assert(t->flags.com.q_index != CF_QueueIdx_FREE);
-    /* the state could actually be CF_TxnState_IDLE, which is still not a sender. This would
-     * be an unused transaction in the RX (CF_CFDP_ReceiveMessage) path. */
-    return !!((t->state == CF_TxnState_S1) || (t->state == CF_TxnState_S2));
+    CF_Assert(txn->history);
+
+    return (txn->history->dir == CF_Direction_TX);
 }
 
 /*----------------------------------------------------------------
@@ -155,28 +160,94 @@ static inline int CF_CFDP_IsSender(CF_Transaction_t *t)
  * Internal helper routine only, not part of API.
  *
  *-----------------------------------------------------------------*/
-static inline void CF_CFDP_ArmInactTimer(CF_Transaction_t *t)
+void CF_CFDP_ArmInactTimer(CF_Transaction_t *txn)
 {
-    CF_Timer_InitRelSec(&t->inactivity_timer, CF_AppData.config_table->chan[t->chan_num].inactivity_timer_s);
+    CF_Timer_Seconds_t Sec;
+
+    /* select timeout based on the state */
+    if (CF_CFDP_GetAckTxnStatus(txn) == CF_CFDP_AckTxnStatus_ACTIVE)
+    {
+        /* in an active transaction, we expect traffic so use the normal inactivity timer */
+        Sec = CF_AppData.config_table->chan[txn->chan_num].inactivity_timer_s;
+    }
+    else
+    {
+        /* in an inactive transaction, we do NOT expect traffic, and this timer is now used
+         * just in case any late straggler PDUs dp get delivered.  In this case the
+         * time should be longer than the retransmit time (ack timer) but less than the full
+         * inactivity timer (because again, we are not expecting traffic, so waiting the full
+         * timeout would hold resources longer than needed).  Using double the ack timer should
+         * ensure that if the remote retransmitted anything, we will see it, and avoids adding
+         * another config option just for this. */
+        Sec = CF_AppData.config_table->chan[txn->chan_num].ack_timer_s * 2;
+    }
+
+    CF_Timer_InitRelSec(&txn->inactivity_timer, Sec);
 }
 
+/*----------------------------------------------------------------
+ *
+ * Application-scope internal function
+ * See description in cf_cfdp_r.h for argument/return detail
+ *
+ *-----------------------------------------------------------------*/
+bool CF_CFDP_CheckAckNakCount(CF_Transaction_t *txn, uint8 *counter)
+{
+    bool   is_ok;
+    uint16 Event;
+
+    /* Check limit and handle if needed */
+    Event = 0;
+    is_ok = (*counter < CF_AppData.config_table->chan[txn->chan_num].ack_limit);
+
+    if (is_ok)
+    {
+        /* Under limit, Increment acknak counter */
+        ++(*counter);
+    }
+    else
+    {
+        /* Reached limit */
+        ++CF_AppData.hk.Payload.channel_hk[txn->chan_num].counters.fault.ack_limit;
+
+        if (txn->history->dir == CF_Direction_TX)
+        {
+            Event = CF_CFDP_S_ACK_LIMIT_ERR_EID;
+        }
+        else
+        {
+            Event = CF_CFDP_R_ACK_LIMIT_ERR_EID;
+        }
+
+        CFE_EVS_SendEvent(Event,
+                          CFE_EVS_EventType_ERROR,
+                          "CF(%lu:%lu): ACK/NAK limit reached",
+                          (unsigned long)txn->history->peer_eid,
+                          (unsigned long)txn->history->seq_num);
+    }
+
+    return is_ok;
+}
 /*----------------------------------------------------------------
  *
  * Application-scope internal function
  * See description in cf_cfdp.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-void CF_CFDP_DispatchRecv(CF_Transaction_t *t, CF_Logical_PduBuffer_t *ph)
+void CF_CFDP_DispatchRecv(CF_Transaction_t *txn, CF_Logical_PduBuffer_t *ph)
 {
-    static const CF_CFDP_TxnRecvDispatchTable_t state_fns = {.rx = {[CF_TxnState_IDLE] = CF_CFDP_RecvIdle,
-                                                                    [CF_TxnState_R1]   = CF_CFDP_R1_Recv,
-                                                                    [CF_TxnState_S1]   = CF_CFDP_S1_Recv,
-                                                                    [CF_TxnState_R2]   = CF_CFDP_R2_Recv,
-                                                                    [CF_TxnState_S2]   = CF_CFDP_S2_Recv,
-                                                                    [CF_TxnState_DROP] = CF_CFDP_RecvDrop}};
+    static const CF_CFDP_TxnRecvDispatchTable_t state_fns = {
+        .rx = { [CF_TxnState_INIT] = CF_CFDP_RecvInit,
+               [CF_TxnState_R1]   = CF_CFDP_R1_Recv,
+               [CF_TxnState_S1]   = CF_CFDP_S1_Recv,
+               [CF_TxnState_R2]   = CF_CFDP_R2_Recv,
+               [CF_TxnState_S2]   = CF_CFDP_S2_Recv,
+               [CF_TxnState_DROP] = CF_CFDP_RecvDrop,
+               [CF_TxnState_HOLD] = CF_CFDP_RecvHold }
+    };
 
-    CF_CFDP_RxStateDispatch(t, ph, &state_fns);
-    CF_CFDP_ArmInactTimer(t); /* whenever a packet was received by the other size, always arm its inactivity timer */
+    CF_CFDP_RxStateDispatch(txn, ph, &state_fns);
+    CF_CFDP_ArmInactTimer(txn); /* whenever a packet was received by the other size, always arm its inactivity timer */
 }
 
 /*----------------------------------------------------------------
@@ -184,27 +255,25 @@ void CF_CFDP_DispatchRecv(CF_Transaction_t *t, CF_Logical_PduBuffer_t *ph)
  * Internal helper routine only, not part of API.
  *
  *-----------------------------------------------------------------*/
-static void CF_CFDP_DispatchTx(CF_Transaction_t *t)
-{
-    static const CF_CFDP_TxnSendDispatchTable_t state_fns = {
-        .tx = {[CF_TxnState_S1] = CF_CFDP_S1_Tx, [CF_TxnState_S2] = CF_CFDP_S2_Tx}};
-
-    CF_CFDP_TxStateDispatch(t, &state_fns);
-}
-
-/*----------------------------------------------------------------
- *
- * Internal helper routine only, not part of API.
- *
- *-----------------------------------------------------------------*/
-static CF_ChunkWrapper_t *CF_CFDP_FindUnusedChunks(CF_Channel_t *c, CF_Direction_t dir)
+static CF_ChunkWrapper_t *CF_CFDP_FindUnusedChunks(CF_Channel_t *chan, CF_Direction_t dir)
 {
     CF_ChunkWrapper_t *ret;
+    CF_CListNode_t   **chunklist_head;
 
-    CF_Assert(dir < CF_Direction_NUM);
-    CF_Assert(c->cs[dir]);
+    chunklist_head = CF_GetChunkListHead(chan, dir);
 
-    ret = container_of(CF_CList_Pop(&c->cs[dir]), CF_ChunkWrapper_t, cl_node);
+    /* this should never be null */
+    CF_Assert(chunklist_head);
+
+    if (*chunklist_head == NULL)
+    {
+        ret = NULL;
+    }
+    else
+    {
+        ret = container_of(CF_CList_Pop(chunklist_head), CF_ChunkWrapper_t, cl_node);
+    }
+
     return ret;
 }
 
@@ -235,25 +304,29 @@ static void CF_CFDP_SetPduLength(CF_Logical_PduBuffer_t *ph)
  * See description in cf_cfdp.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-CF_Logical_PduBuffer_t *CF_CFDP_ConstructPduHeader(const CF_Transaction_t *t, CF_CFDP_FileDirective_t directive_code,
-                                                   CF_EntityId_t src_eid, CF_EntityId_t dst_eid, bool towards_sender,
-                                                   CF_TransactionSeq_t tsn, bool silent)
+CF_Logical_PduBuffer_t *CF_CFDP_ConstructPduHeader(const CF_Transaction_t *txn,
+                                                   CF_CFDP_FileDirective_t directive_code,
+                                                   CF_EntityId_t           src_eid,
+                                                   CF_EntityId_t           dst_eid,
+                                                   bool                    towards_sender,
+                                                   CF_TransactionSeq_t     tsn,
+                                                   bool                    silent)
 {
     /* directive_code == 0 if file data */
     CF_Logical_PduBuffer_t *ph;
     CF_Logical_PduHeader_t *hdr;
     uint8                   eid_len;
 
-    ph = CF_CFDP_MsgOutGet(t, silent);
+    ph = CF_CFDP_MsgOutGet(txn, silent);
 
     if (ph)
     {
         hdr = &ph->pdu_header;
 
         hdr->version   = 1;
-        hdr->pdu_type  = (directive_code == 0); /* set to '1' for file data pdu, '0' for a directive pdu */
-        hdr->direction = (towards_sender != 0); /* set to '1' for toward sender, '0' for toward receiver */
-        hdr->txm_mode  = (CF_CFDP_GetClass(t) == CF_CFDP_CLASS_1); /* set to '1' for class 1 data, '0' for class 2 */
+        hdr->pdu_type  = (directive_code == 0);     /* set to '1' for file data PDU, '0' for a directive PDU */
+        hdr->direction = (towards_sender != false); /* set to '1' for toward sender, '0' for toward receiver */
+        hdr->txm_mode  = (CF_CFDP_GetClass(txn) == CF_CFDP_CLASS_1); /* set to '1' for class 1 data, '0' for class 2 */
 
         /* choose the larger of the two EIDs to determine size */
         if (src_eid > dst_eid)
@@ -284,8 +357,8 @@ CF_Logical_PduBuffer_t *CF_CFDP_ConstructPduHeader(const CF_Transaction_t *t, CF
          */
         CF_CFDP_EncodeHeaderWithoutSize(ph->penc, hdr);
 
-        /* If directive code is zero, the pdu is a file data pdu which has no directive code field.
-         * So only set if non-zero, otherwise it will write a 0 to a byte in a file data pdu where we
+        /* If directive code is zero, the PDU is a file data PDU which has no directive code field.
+         * So only set if non-zero, otherwise it will write a 0 to a byte in a file data PDU where we
          * don't necessarily want a 0. */
         if (directive_code)
         {
@@ -301,59 +374,53 @@ CF_Logical_PduBuffer_t *CF_CFDP_ConstructPduHeader(const CF_Transaction_t *t, CF
 
 /*----------------------------------------------------------------
  *
- * Internal helper routine only, not part of API.
- *
- *-----------------------------------------------------------------*/
-static inline size_t CF_strnlen(const char *s, size_t maxlen)
-{
-    const char *end = memchr(s, 0, maxlen);
-    if (end != NULL)
-    {
-        /* actual length of string is difference */
-        maxlen = end - s;
-    }
-    return maxlen;
-}
-
-/*----------------------------------------------------------------
- *
  * Application-scope internal function
  * See description in cf_cfdp.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-CF_SendRet_t CF_CFDP_SendMd(CF_Transaction_t *t)
+CFE_Status_t CF_CFDP_SendMd(CF_Transaction_t *txn)
 {
-    CF_Logical_PduBuffer_t *ph =
-        CF_CFDP_ConstructPduHeader(t, CF_CFDP_FileDirective_METADATA, CF_AppData.config_table->local_eid,
-                                   t->history->peer_eid, 0, t->history->seq_num, 0);
-    CF_Logical_PduMd_t *md;
-    CF_SendRet_t        sret;
-
-    sret = CF_SendRet_SUCCESS;
+    CF_Logical_PduBuffer_t *ph = CF_CFDP_ConstructPduHeader(txn,
+                                                            CF_CFDP_FileDirective_METADATA,
+                                                            CF_AppData.config_table->local_eid,
+                                                            txn->history->peer_eid,
+                                                            0,
+                                                            txn->history->seq_num,
+                                                            0);
+    CF_Logical_PduMd_t     *md;
+    CFE_Status_t            sret = CFE_SUCCESS;
 
     if (!ph)
     {
-        sret = CF_SendRet_NO_MSG;
+        sret = CF_SEND_PDU_NO_BUF_AVAIL_ERROR;
     }
     else
     {
         md = &ph->int_header.md;
 
-        CF_Assert((t->state == CF_TxnState_S1) || (t->state == CF_TxnState_S2));
+        CF_Assert((txn->state == CF_TxnState_S1) || (txn->state == CF_TxnState_S2));
 
-        md->size = t->fsize;
+        md->size      = txn->fsize;
+        md->close_req = txn->flags.com.close_req;
 
         /* at this point, need to append filenames into md packet */
         /* this does not actually copy here - that is done during encode */
         md->source_filename.length =
-            CF_strnlen(t->history->fnames.src_filename, sizeof(t->history->fnames.src_filename));
-        md->source_filename.data_ptr = t->history->fnames.src_filename;
-        md->dest_filename.length = CF_strnlen(t->history->fnames.dst_filename, sizeof(t->history->fnames.dst_filename));
-        md->dest_filename.data_ptr = t->history->fnames.dst_filename;
+            OS_strnlen(txn->history->fnames.src_filename, sizeof(txn->history->fnames.src_filename));
+        md->source_filename.data_ptr = txn->history->fnames.src_filename;
+        md->dest_filename.length =
+            OS_strnlen(txn->history->fnames.dst_filename, sizeof(txn->history->fnames.dst_filename));
+        md->dest_filename.data_ptr = txn->history->fnames.dst_filename;
 
         CF_CFDP_EncodeMd(ph->penc, md);
         CF_CFDP_SetPduLength(ph);
-        CF_CFDP_Send(t->chan_num, ph);
+        CF_CFDP_Send(txn->chan_num, ph);
+
+        CF_TRACE("%s(): Sent MD, size=%lu, cr=%d, ct=%d\n",
+                 __func__,
+                 (unsigned long)md->size,
+                 (int)md->close_req,
+                 (int)md->checksum_type);
     }
 
     return sret;
@@ -365,16 +432,16 @@ CF_SendRet_t CF_CFDP_SendMd(CF_Transaction_t *t)
  * See description in cf_cfdp.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-CF_SendRet_t CF_CFDP_SendFd(CF_Transaction_t *t, CF_Logical_PduBuffer_t *ph)
+CFE_Status_t CF_CFDP_SendFd(CF_Transaction_t *txn, CF_Logical_PduBuffer_t *ph)
 {
     /* NOTE: SendFd does not need a call to CF_CFDP_MsgOutGet, as the caller already has it */
-    CF_SendRet_t ret = CF_SendRet_SUCCESS;
+    CFE_Status_t ret = CFE_SUCCESS;
 
     /* this should check if any encoding error occurred */
 
-    /* update pdu length */
+    /* update PDU length */
     CF_CFDP_SetPduLength(ph);
-    CF_CFDP_Send(t->chan_num, ph);
+    CF_CFDP_Send(txn->chan_num, ph);
 
     return ret;
 }
@@ -422,25 +489,29 @@ void CF_CFDP_AppendTlv(CF_Logical_TlvList_t *ptlv_list, CF_CFDP_TlvType_t tlv_ty
  * See description in cf_cfdp.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-CF_SendRet_t CF_CFDP_SendEof(CF_Transaction_t *t)
+CFE_Status_t CF_CFDP_SendEof(CF_Transaction_t *txn)
 {
-    CF_Logical_PduBuffer_t *ph =
-        CF_CFDP_ConstructPduHeader(t, CF_CFDP_FileDirective_EOF, CF_AppData.config_table->local_eid,
-                                   t->history->peer_eid, 0, t->history->seq_num, 0);
-    CF_Logical_PduEof_t *eof;
-    CF_SendRet_t         ret = CF_SendRet_SUCCESS;
+    CF_Logical_PduBuffer_t *ph = CF_CFDP_ConstructPduHeader(txn,
+                                                            CF_CFDP_FileDirective_EOF,
+                                                            CF_AppData.config_table->local_eid,
+                                                            txn->history->peer_eid,
+                                                            0,
+                                                            txn->history->seq_num,
+                                                            0);
+    CF_Logical_PduEof_t    *eof;
+    CFE_Status_t            ret = CFE_SUCCESS;
 
     if (!ph)
     {
-        ret = CF_SendRet_NO_MSG;
+        ret = CF_SEND_PDU_NO_BUF_AVAIL_ERROR;
     }
     else
     {
         eof = &ph->int_header.eof;
 
-        eof->cc   = CF_TxnStatus_To_ConditionCode(t->history->txn_stat);
-        eof->crc  = t->crc.result;
-        eof->size = t->fsize;
+        eof->cc   = CF_TxnStatus_To_ConditionCode(txn->history->txn_stat);
+        eof->crc  = txn->crc.result;
+        eof->size = txn->fsize;
 
         if (eof->cc != CF_CFDP_ConditionCode_NO_ERROR)
         {
@@ -449,7 +520,13 @@ CF_SendRet_t CF_CFDP_SendEof(CF_Transaction_t *t)
 
         CF_CFDP_EncodeEof(ph->penc, eof);
         CF_CFDP_SetPduLength(ph);
-        CF_CFDP_Send(t->chan_num, ph);
+        CF_CFDP_Send(txn->chan_num, ph);
+
+        CF_TRACE("%s(): Sent EOF, cc=%d, crc=%08lx, size=%lu\n",
+                 __func__,
+                 (int)eof->cc,
+                 (unsigned long)eof->crc,
+                 (unsigned long)eof->size);
     }
 
     return ret;
@@ -461,46 +538,64 @@ CF_SendRet_t CF_CFDP_SendEof(CF_Transaction_t *t)
  * See description in cf_cfdp.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-CF_SendRet_t CF_CFDP_SendAck(CF_Transaction_t *t, CF_CFDP_AckTxnStatus_t ts, CF_CFDP_FileDirective_t dir_code,
-                             CF_CFDP_ConditionCode_t cc, CF_EntityId_t peer_eid, CF_TransactionSeq_t tsn)
+CFE_Status_t CF_CFDP_SendAck(CF_Transaction_t *txn, CF_CFDP_FileDirective_t dir_code)
 {
     CF_Logical_PduBuffer_t *ph;
-    CF_Logical_PduAck_t *   ack;
-    CF_SendRet_t            ret = CF_SendRet_SUCCESS;
-    CF_EntityId_t           src_eid;
-    CF_EntityId_t           dst_eid;
+    CF_Logical_PduAck_t    *ack;
+    CFE_Status_t            ret = CFE_SUCCESS;
 
     CF_Assert((dir_code == CF_CFDP_FileDirective_EOF) || (dir_code == CF_CFDP_FileDirective_FIN));
 
-    if (CF_CFDP_IsSender(t))
+    if (CF_CFDP_IsSender(txn))
     {
-        src_eid = CF_AppData.config_table->local_eid;
-        dst_eid = peer_eid;
+        ph = CF_CFDP_ConstructPduHeader(txn,
+                                        CF_CFDP_FileDirective_ACK,
+                                        CF_AppData.config_table->local_eid,
+                                        txn->history->peer_eid,
+                                        false,
+                                        txn->history->seq_num,
+                                        0);
     }
     else
     {
-        src_eid = peer_eid;
-        dst_eid = CF_AppData.config_table->local_eid;
+        ph = CF_CFDP_ConstructPduHeader(txn,
+                                        CF_CFDP_FileDirective_ACK,
+                                        txn->history->peer_eid,
+                                        CF_AppData.config_table->local_eid,
+                                        true,
+                                        txn->history->seq_num,
+                                        0);
     }
 
-    ph = CF_CFDP_ConstructPduHeader(t, CF_CFDP_FileDirective_ACK, src_eid, dst_eid,
-                                    (dir_code == CF_CFDP_FileDirective_EOF), tsn, 0);
     if (!ph)
     {
-        ret = CF_SendRet_NO_MSG;
+        ret = CF_SEND_PDU_NO_BUF_AVAIL_ERROR;
     }
     else
     {
         ack = &ph->int_header.ack;
 
+        /*
+         * The ACKs generated here always contain the local status.  The CC sent by the remote
+         * is stored in fin_cc (S) or eof_cc (R) and if either of these indicated an error from
+         * the remote, the local txn_stat will be updated to reflect that.  However if we already
+         * had a local error before getting fin/eof we will send back a CC that indicates that.
+         */
+
         ack->ack_directive_code = dir_code;
-        ack->ack_subtype_code   = 1; /* looks like always 1 if not extended features */
-        ack->cc                 = cc;
-        ack->txn_status         = ts;
+        ack->ack_subtype_code   = (dir_code == CF_CFDP_FileDirective_FIN);
+        ack->cc                 = txn->state_data.peer_cc;
+        ack->txn_status         = CF_CFDP_GetAckTxnStatus(txn);
 
         CF_CFDP_EncodeAck(ph->penc, ack);
         CF_CFDP_SetPduLength(ph);
-        CF_CFDP_Send(t->chan_num, ph);
+        CF_CFDP_Send(txn->chan_num, ph);
+
+        CF_TRACE("%s(): Sent ACK, dir_code=%d, cc=%d, st=%d\n",
+                 __func__,
+                 (int)ack->ack_directive_code,
+                 (int)ack->cc,
+                 (int)ack->txn_status);
     }
 
     return ret;
@@ -512,35 +607,47 @@ CF_SendRet_t CF_CFDP_SendAck(CF_Transaction_t *t, CF_CFDP_AckTxnStatus_t ts, CF_
  * See description in cf_cfdp.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-CF_SendRet_t CF_CFDP_SendFin(CF_Transaction_t *t, CF_CFDP_FinDeliveryCode_t dc, CF_CFDP_FinFileStatus_t fs,
-                             CF_CFDP_ConditionCode_t cc)
+CFE_Status_t CF_CFDP_SendFin(CF_Transaction_t *txn)
 {
-    CF_Logical_PduBuffer_t *ph =
-        CF_CFDP_ConstructPduHeader(t, CF_CFDP_FileDirective_FIN, t->history->peer_eid,
-                                   CF_AppData.config_table->local_eid, 1, t->history->seq_num, 0);
-    CF_Logical_PduFin_t *fin;
-    CF_SendRet_t         ret = CF_SendRet_SUCCESS;
+    CF_Logical_PduBuffer_t *ph;
+    CF_Logical_PduFin_t    *fin;
+    CFE_Status_t            ret;
 
+    ph = CF_CFDP_ConstructPduHeader(txn,
+                                    CF_CFDP_FileDirective_FIN,
+                                    txn->history->peer_eid,
+                                    CF_AppData.config_table->local_eid,
+                                    1,
+                                    txn->history->seq_num,
+                                    0);
     if (!ph)
     {
-        ret = CF_SendRet_NO_MSG;
+        ret = CF_SEND_PDU_NO_BUF_AVAIL_ERROR;
     }
     else
     {
+        ret = CFE_SUCCESS;
+
         fin = &ph->int_header.fin;
 
-        fin->cc            = cc;
-        fin->delivery_code = dc;
-        fin->file_status   = fs;
+        fin->cc            = CF_TxnStatus_To_ConditionCode(txn->history->txn_stat);
+        fin->delivery_code = txn->state_data.fin_dc;
+        fin->file_status   = txn->state_data.fin_fs;
 
-        if (cc != CF_CFDP_ConditionCode_NO_ERROR)
+        if (fin->cc != CF_CFDP_ConditionCode_NO_ERROR)
         {
             CF_CFDP_AppendTlv(&fin->tlv_list, CF_CFDP_TLV_TYPE_ENTITY_ID);
         }
 
         CF_CFDP_EncodeFin(ph->penc, fin);
         CF_CFDP_SetPduLength(ph);
-        CF_CFDP_Send(t->chan_num, ph);
+        CF_CFDP_Send(txn->chan_num, ph);
+
+        CF_TRACE("%s(): Sent FIN, cc=%d, dc=%d, st=%d\n",
+                 __func__,
+                 (int)fin->cc,
+                 (int)fin->delivery_code,
+                 (int)fin->file_status);
     }
 
     return ret;
@@ -552,32 +659,27 @@ CF_SendRet_t CF_CFDP_SendFin(CF_Transaction_t *t, CF_CFDP_FinDeliveryCode_t dc, 
  * See description in cf_cfdp.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-CF_SendRet_t CF_CFDP_SendNak(CF_Transaction_t *t, CF_Logical_PduBuffer_t *ph)
+void CF_CFDP_SendNak(CF_Transaction_t *txn, CF_Logical_PduBuffer_t *ph)
 {
     CF_Logical_PduNak_t *nak;
-    CF_SendRet_t         ret = CF_SendRet_SUCCESS;
 
-    if (!ph)
-    {
-        ret = CF_SendRet_NO_MSG;
-    }
-    else
-    {
-        CF_Assert(CF_CFDP_GetClass(t) == CF_CFDP_CLASS_2);
+    CF_Assert(CF_CFDP_GetClass(txn) == CF_CFDP_CLASS_2);
 
-        nak = &ph->int_header.nak;
+    nak = &ph->int_header.nak;
 
-        /*
-         * NOTE: the caller should have already initialized all the fields.
-         * This does not need to add anything more to the NAK here
-         */
+    /*
+     * NOTE: the caller should have already initialized all the fields.
+     * This does not need to add anything more to the NAK here
+     */
 
-        CF_CFDP_EncodeNak(ph->penc, nak);
-        CF_CFDP_SetPduLength(ph);
-        CF_CFDP_Send(t->chan_num, ph);
-    }
+    CF_CFDP_EncodeNak(ph->penc, nak);
+    CF_CFDP_SetPduLength(ph);
+    CF_CFDP_Send(txn->chan_num, ph);
 
-    return ret;
+    /* The timer needs to be armed after this, lack of response will need a re-nak */
+    CF_CFDP_ArmAckTimer(txn);
+
+    CF_TRACE("%s(): Sent NAK, segments=%d\n", __func__, (int)nak->segment_list.num_segments);
 }
 
 /*----------------------------------------------------------------
@@ -586,9 +688,9 @@ CF_SendRet_t CF_CFDP_SendNak(CF_Transaction_t *t, CF_Logical_PduBuffer_t *ph)
  * See description in cf_cfdp.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-int CF_CFDP_RecvPh(uint8 chan_num, CF_Logical_PduBuffer_t *ph)
+CFE_Status_t CF_CFDP_RecvPh(uint8 chan_num, CF_Logical_PduBuffer_t *ph)
 {
-    int ret = 0;
+    CFE_Status_t ret = CFE_SUCCESS;
 
     CF_Assert(chan_num < CF_NUM_CHANNELS);
     /*
@@ -598,10 +700,11 @@ int CF_CFDP_RecvPh(uint8 chan_num, CF_Logical_PduBuffer_t *ph)
      */
     if (CF_CFDP_DecodeHeader(ph->pdec, &ph->pdu_header) != CFE_SUCCESS)
     {
-        CFE_EVS_SendEvent(CF_EID_ERR_PDU_TRUNCATION, CFE_EVS_EventType_ERROR,
-                          "CF: pdu rejected due to eid/seq number field truncation");
-        ++CF_AppData.hk.channel_hk[chan_num].counters.recv.error;
-        ret = -1;
+        CFE_EVS_SendEvent(CF_PDU_TRUNCATION_ERR_EID,
+                          CFE_EVS_EventType_ERROR,
+                          "CF: PDU rejected due to EID/seq number field truncation");
+        ++CF_AppData.hk.Payload.channel_hk[chan_num].counters.recv.error;
+        ret = CF_ERROR;
     }
     /*
      * The "large file" flag is not supported by this implementation yet.
@@ -611,10 +714,11 @@ int CF_CFDP_RecvPh(uint8 chan_num, CF_Logical_PduBuffer_t *ph)
      */
     else if (CF_CODEC_IS_OK(ph->pdec) && ph->pdu_header.large_flag)
     {
-        CFE_EVS_SendEvent(CF_EID_ERR_PDU_LARGE_FILE, CFE_EVS_EventType_ERROR,
-                          "CF: pdu with large file bit received (unsupported)");
-        ++CF_AppData.hk.channel_hk[chan_num].counters.recv.error;
-        ret = -1;
+        CFE_EVS_SendEvent(CF_PDU_LARGE_FILE_ERR_EID,
+                          CFE_EVS_EventType_ERROR,
+                          "CF: PDU with large file bit received (unsupported)");
+        ++CF_AppData.hk.Payload.channel_hk[chan_num].counters.recv.error;
+        ret = CF_ERROR;
     }
     else
     {
@@ -625,15 +729,17 @@ int CF_CFDP_RecvPh(uint8 chan_num, CF_Logical_PduBuffer_t *ph)
 
         if (!CF_CODEC_IS_OK(ph->pdec))
         {
-            CFE_EVS_SendEvent(CF_EID_ERR_PDU_SHORT_HEADER, CFE_EVS_EventType_ERROR, "CF: pdu too short (%lu received)",
+            CFE_EVS_SendEvent(CF_PDU_SHORT_HEADER_ERR_EID,
+                              CFE_EVS_EventType_ERROR,
+                              "CF: PDU too short (%lu received)",
                               (unsigned long)CF_CODEC_GET_SIZE(ph->pdec));
-            ++CF_AppData.hk.channel_hk[chan_num].counters.recv.error;
-            ret = -1;
+            ++CF_AppData.hk.Payload.channel_hk[chan_num].counters.recv.error;
+            ret = CF_SHORT_PDU_ERROR;
         }
         else
         {
-            /* pdu is ok, so continue processing */
-            ++CF_AppData.hk.channel_hk[chan_num].counters.recv.pdu;
+            /* PDU is ok, so continue processing */
+            ++CF_AppData.hk.Payload.channel_hk[chan_num].counters.recv.pdu;
         }
     }
 
@@ -646,26 +752,29 @@ int CF_CFDP_RecvPh(uint8 chan_num, CF_Logical_PduBuffer_t *ph)
  * See description in cf_cfdp.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-int CF_CFDP_RecvMd(CF_Transaction_t *t, CF_Logical_PduBuffer_t *ph)
+CFE_Status_t CF_CFDP_RecvMd(CF_Transaction_t *txn, CF_Logical_PduBuffer_t *ph)
 {
     const CF_Logical_PduMd_t *md = &ph->int_header.md;
     int                       lv_ret;
-    int                       ret = 0;
+    CFE_Status_t              ret = CFE_SUCCESS;
 
     CF_CFDP_DecodeMd(ph->pdec, &ph->int_header.md);
     if (!CF_CODEC_IS_OK(ph->pdec))
     {
-        CFE_EVS_SendEvent(CF_EID_ERR_PDU_MD_SHORT, CFE_EVS_EventType_ERROR,
+        CFE_EVS_SendEvent(CF_PDU_MD_SHORT_ERR_EID,
+                          CFE_EVS_EventType_ERROR,
                           "CF: metadata packet too short: %lu bytes received",
                           (unsigned long)CF_CODEC_GET_SIZE(ph->pdec));
-        ++CF_AppData.hk.channel_hk[t->chan_num].counters.recv.error;
-        /* error return path */
-        ret = -1;
+        ++CF_AppData.hk.Payload.channel_hk[txn->chan_num].counters.recv.error;
+        ret = CF_PDU_METADATA_ERROR;
     }
     else
     {
+        /* R1 can request a FIN */
+        txn->flags.com.close_req = md->close_req;
+
         /* store the expected file size in transaction */
-        t->fsize = md->size;
+        txn->fsize = md->size;
 
         /*
          * store the filenames in transaction.
@@ -674,40 +783,52 @@ int CF_CFDP_RecvMd(CF_Transaction_t *t, CF_Logical_PduBuffer_t *ph)
          * and ensures that the output content is properly terminated, so this only needs to check that
          * it worked.
          */
-        lv_ret = CF_CFDP_CopyStringFromLV(t->history->fnames.src_filename, sizeof(t->history->fnames.src_filename),
+        lv_ret = CF_CFDP_CopyStringFromLV(txn->history->fnames.src_filename,
+                                          sizeof(txn->history->fnames.src_filename),
                                           &md->source_filename);
         if (lv_ret < 0)
         {
-            CFE_EVS_SendEvent(CF_EID_ERR_PDU_INVALID_SRC_LEN, CFE_EVS_EventType_ERROR,
-                              "CF: metadata pdu rejected due to invalid length in source filename of 0x%02x",
+            CFE_EVS_SendEvent(CF_PDU_INVALID_SRC_LEN_ERR_EID,
+                              CFE_EVS_EventType_ERROR,
+                              "CF R%d(%lu:%lu): md rejected, invalid length source filename: 0x%02x",
+                              CF_CFDP_GetPrintClass(txn),
+                              (unsigned long)txn->history->src_eid,
+                              (unsigned long)txn->history->seq_num,
                               md->source_filename.length);
-            ++CF_AppData.hk.channel_hk[t->chan_num].counters.recv.error;
-            /* error return path */
-            ret = -1;
+            ++CF_AppData.hk.Payload.channel_hk[txn->chan_num].counters.recv.error;
+            ret = CF_PDU_METADATA_ERROR;
         }
         else
         {
-            lv_ret = CF_CFDP_CopyStringFromLV(t->history->fnames.dst_filename, sizeof(t->history->fnames.dst_filename),
+            lv_ret = CF_CFDP_CopyStringFromLV(txn->history->fnames.dst_filename,
+                                              sizeof(txn->history->fnames.dst_filename),
                                               &md->dest_filename);
             if (lv_ret < 0)
             {
-                CFE_EVS_SendEvent(CF_EID_ERR_PDU_INVALID_DST_LEN, CFE_EVS_EventType_ERROR,
-                                  "CF: metadata pdu rejected due to invalid length in dest filename of 0x%02x",
+                CFE_EVS_SendEvent(CF_PDU_INVALID_DST_LEN_ERR_EID,
+                                  CFE_EVS_EventType_ERROR,
+                                  "CF R%d(%lu:%lu): md rejected, invalid length dest filename: 0x%02x",
+                                  CF_CFDP_GetPrintClass(txn),
+                                  (unsigned long)txn->history->src_eid,
+                                  (unsigned long)txn->history->seq_num,
                                   md->dest_filename.length);
-                ++CF_AppData.hk.channel_hk[t->chan_num].counters.recv.error;
-                /* error return path */
-                ret = -1;
+                ++CF_AppData.hk.Payload.channel_hk[txn->chan_num].counters.recv.error;
+                ret = CF_PDU_METADATA_ERROR;
             }
             else
             {
-                CFE_EVS_SendEvent(CF_EID_INF_PDU_MD_RECVD, CFE_EVS_EventType_INFORMATION,
-                                  "CF: md received for source: %s, dest: %s", t->history->fnames.src_filename,
-                                  t->history->fnames.dst_filename);
+                CFE_EVS_SendEvent(CF_PDU_MD_RECVD_INF_EID,
+                                  CFE_EVS_EventType_INFORMATION,
+                                  "CF R%d(%lu:%lu): md received, source: %s, dest: %s",
+                                  CF_CFDP_GetPrintClass(txn),
+                                  (unsigned long)txn->history->src_eid,
+                                  (unsigned long)txn->history->seq_num,
+                                  txn->history->fnames.src_filename,
+                                  txn->history->fnames.dst_filename);
             }
         }
     }
 
-    /* normal return path */
     return ret;
 }
 
@@ -717,9 +838,9 @@ int CF_CFDP_RecvMd(CF_Transaction_t *t, CF_Logical_PduBuffer_t *ph)
  * See description in cf_cfdp.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-int CF_CFDP_RecvFd(CF_Transaction_t *t, CF_Logical_PduBuffer_t *ph)
+CFE_Status_t CF_CFDP_RecvFd(CF_Transaction_t *txn, CF_Logical_PduBuffer_t *ph)
 {
-    int ret = 0;
+    CFE_Status_t ret = CFE_SUCCESS;
 
     CF_CFDP_DecodeFileDataHeader(ph->pdec, ph->pdu_header.segment_meta_flag, &ph->int_header.fd);
 
@@ -738,20 +859,21 @@ int CF_CFDP_RecvFd(CF_Transaction_t *t, CF_Logical_PduBuffer_t *ph)
 
     if (!CF_CODEC_IS_OK(ph->pdec))
     {
-        CFE_EVS_SendEvent(CF_EID_ERR_PDU_FD_SHORT, CFE_EVS_EventType_ERROR,
-                          "CF: filedata pdu too short: %lu bytes received", (unsigned long)CF_CODEC_GET_SIZE(ph->pdec));
-        CF_CFDP_SetTxnStatus(t, CF_TxnStatus_PROTOCOL_ERROR);
-        ++CF_AppData.hk.channel_hk[t->chan_num].counters.recv.error;
-        ret = -1;
+        CFE_EVS_SendEvent(CF_PDU_FD_SHORT_ERR_EID,
+                          CFE_EVS_EventType_ERROR,
+                          "CF: filedata PDU too short: %lu bytes received",
+                          (unsigned long)CF_CODEC_GET_SIZE(ph->pdec));
+        ++CF_AppData.hk.Payload.channel_hk[txn->chan_num].counters.recv.error;
+        ret = CF_SHORT_PDU_ERROR;
     }
     else if (ph->pdu_header.segment_meta_flag)
     {
         /* If recv PDU has the "segment_meta_flag" set, this is not currently handled in CF. */
-        CFE_EVS_SendEvent(CF_EID_ERR_PDU_FD_UNSUPPORTED, CFE_EVS_EventType_ERROR,
-                          "CF: filedata pdu with segment metadata received");
-        CF_CFDP_SetTxnStatus(t, CF_TxnStatus_PROTOCOL_ERROR);
-        ++CF_AppData.hk.channel_hk[t->chan_num].counters.recv.error;
-        ret = -1;
+        CFE_EVS_SendEvent(CF_PDU_FD_UNSUPPORTED_ERR_EID,
+                          CFE_EVS_EventType_ERROR,
+                          "CF: filedata PDU with segment metadata received");
+        ++CF_AppData.hk.Payload.channel_hk[txn->chan_num].counters.recv.error;
+        ret = CF_ERROR;
     }
 
     return ret;
@@ -763,17 +885,19 @@ int CF_CFDP_RecvFd(CF_Transaction_t *t, CF_Logical_PduBuffer_t *ph)
  * See description in cf_cfdp.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-int CF_CFDP_RecvEof(CF_Transaction_t *t, CF_Logical_PduBuffer_t *ph)
+CFE_Status_t CF_CFDP_RecvEof(CF_Transaction_t *txn, CF_Logical_PduBuffer_t *ph)
 {
-    int ret = 0;
+    CFE_Status_t ret = CFE_SUCCESS;
 
     CF_CFDP_DecodeEof(ph->pdec, &ph->int_header.eof);
 
     if (!CF_CODEC_IS_OK(ph->pdec))
     {
-        CFE_EVS_SendEvent(CF_EID_ERR_PDU_EOF_SHORT, CFE_EVS_EventType_ERROR,
-                          "CF: eof pdu too short: %lu bytes received", (unsigned long)CF_CODEC_GET_SIZE(ph->pdec));
-        ret = -1;
+        CFE_EVS_SendEvent(CF_PDU_EOF_SHORT_ERR_EID,
+                          CFE_EVS_EventType_ERROR,
+                          "CF: EOF PDU too short: %lu bytes received",
+                          (unsigned long)CF_CODEC_GET_SIZE(ph->pdec));
+        ret = CF_SHORT_PDU_ERROR;
     }
 
     return ret;
@@ -785,17 +909,19 @@ int CF_CFDP_RecvEof(CF_Transaction_t *t, CF_Logical_PduBuffer_t *ph)
  * See description in cf_cfdp.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-int CF_CFDP_RecvAck(CF_Transaction_t *t, CF_Logical_PduBuffer_t *ph)
+CFE_Status_t CF_CFDP_RecvAck(CF_Transaction_t *txn, CF_Logical_PduBuffer_t *ph)
 {
-    int ret = 0;
+    CFE_Status_t ret = CFE_SUCCESS;
 
     CF_CFDP_DecodeAck(ph->pdec, &ph->int_header.ack);
 
     if (!CF_CODEC_IS_OK(ph->pdec))
     {
-        CFE_EVS_SendEvent(CF_EID_ERR_PDU_ACK_SHORT, CFE_EVS_EventType_ERROR,
-                          "CF: ack pdu too short: %lu bytes received", (unsigned long)CF_CODEC_GET_SIZE(ph->pdec));
-        ret = -1;
+        CFE_EVS_SendEvent(CF_PDU_ACK_SHORT_ERR_EID,
+                          CFE_EVS_EventType_ERROR,
+                          "CF: ACK PDU too short: %lu bytes received",
+                          (unsigned long)CF_CODEC_GET_SIZE(ph->pdec));
+        ret = CF_SHORT_PDU_ERROR;
     }
 
     /* nothing to do for this one, as all fields are bytes */
@@ -808,17 +934,19 @@ int CF_CFDP_RecvAck(CF_Transaction_t *t, CF_Logical_PduBuffer_t *ph)
  * See description in cf_cfdp.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-int CF_CFDP_RecvFin(CF_Transaction_t *t, CF_Logical_PduBuffer_t *ph)
+CFE_Status_t CF_CFDP_RecvFin(CF_Transaction_t *txn, CF_Logical_PduBuffer_t *ph)
 {
-    int ret = 0;
+    CFE_Status_t ret = CFE_SUCCESS;
 
     CF_CFDP_DecodeFin(ph->pdec, &ph->int_header.fin);
 
     if (!CF_CODEC_IS_OK(ph->pdec))
     {
-        CFE_EVS_SendEvent(CF_EID_ERR_PDU_FIN_SHORT, CFE_EVS_EventType_ERROR,
-                          "CF: fin pdu too short: %lu bytes received", (unsigned long)CF_CODEC_GET_SIZE(ph->pdec));
-        ret = -1;
+        CFE_EVS_SendEvent(CF_PDU_FIN_SHORT_ERR_EID,
+                          CFE_EVS_EventType_ERROR,
+                          "CF: FIN PDU too short: %lu bytes received",
+                          (unsigned long)CF_CODEC_GET_SIZE(ph->pdec));
+        ret = CF_SHORT_PDU_ERROR;
     }
 
     /* NOTE: right now we don't care about the fault location */
@@ -832,17 +960,19 @@ int CF_CFDP_RecvFin(CF_Transaction_t *t, CF_Logical_PduBuffer_t *ph)
  * See description in cf_cfdp.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-int CF_CFDP_RecvNak(CF_Transaction_t *t, CF_Logical_PduBuffer_t *ph)
+CFE_Status_t CF_CFDP_RecvNak(CF_Transaction_t *txn, CF_Logical_PduBuffer_t *ph)
 {
-    int ret = 0;
+    CFE_Status_t ret = CFE_SUCCESS;
 
     CF_CFDP_DecodeNak(ph->pdec, &ph->int_header.nak);
 
     if (!CF_CODEC_IS_OK(ph->pdec))
     {
-        CFE_EVS_SendEvent(CF_EID_ERR_PDU_NAK_SHORT, CFE_EVS_EventType_ERROR,
-                          "CF: nak pdu too short: %lu bytes received", (unsigned long)CF_CODEC_GET_SIZE(ph->pdec));
-        ret = -1;
+        CFE_EVS_SendEvent(CF_PDU_NAK_SHORT_ERR_EID,
+                          CFE_EVS_EventType_ERROR,
+                          "CF: NAK PDU too short: %lu bytes received",
+                          (unsigned long)CF_CODEC_GET_SIZE(ph->pdec));
+        ret = CF_SHORT_PDU_ERROR;
     }
 
     return ret;
@@ -854,9 +984,9 @@ int CF_CFDP_RecvNak(CF_Transaction_t *t, CF_Logical_PduBuffer_t *ph)
  * See description in cf_cfdp.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-void CF_CFDP_RecvDrop(CF_Transaction_t *t, CF_Logical_PduBuffer_t *ph)
+void CF_CFDP_RecvDrop(CF_Transaction_t *txn, CF_Logical_PduBuffer_t *ph)
 {
-    ++CF_AppData.hk.channel_hk[t->chan_num].counters.recv.dropped;
+    ++CF_AppData.hk.Payload.channel_hk[txn->chan_num].counters.recv.dropped;
 }
 
 /*----------------------------------------------------------------
@@ -865,81 +995,42 @@ void CF_CFDP_RecvDrop(CF_Transaction_t *t, CF_Logical_PduBuffer_t *ph)
  * See description in cf_cfdp.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-void CF_CFDP_RecvIdle(CF_Transaction_t *t, CF_Logical_PduBuffer_t *ph)
+void CF_CFDP_RecvHold(CF_Transaction_t *txn, CF_Logical_PduBuffer_t *ph)
 {
-    CF_Logical_PduFileDirectiveHeader_t *fdh;
-    int                                  status;
+    /* anything received in this state is considered spurious */
+    ++CF_AppData.hk.Payload.channel_hk[txn->chan_num].counters.recv.spurious;
 
-    /* only RX transactions dare tread here */
-    t->history->seq_num = ph->pdu_header.sequence_num;
+    /*
+     * Normally we do not expect PDUs for a transaction in holdover, because
+     * from the local point of view it is completed and done.  But the reason
+     * for the holdover is because the remote side might not have gotten all
+     * the acks and could still be [re-]sending us PDUs for anything it does
+     * not know we got already.
+     *
+     * This means that we will continue to accept and respond to the final
+     * directive for that respective transaction.
+     *
+     * If an S2 got FIN, it's possible that the peer missed the
+     * FIN-ACK and is sending another FIN.
+     *
+     * If an R2 got EOF, it's possible that the peer missed the
+     * EOF-ACK and is sending another EOF.
+     */
 
-    /* peer_eid is always the remote partner. src_eid is always the transaction source.
-     * in this case, they are the same */
-    t->history->peer_eid = ph->pdu_header.source_eid;
-    t->history->src_eid  = ph->pdu_header.source_eid;
-
-    t->chunks = CF_CFDP_FindUnusedChunks(&CF_AppData.engine.channels[t->chan_num], CF_Direction_RX);
-
-    /* this is an idle transaction, so see if there's a received packet that can
-     * be bound to the transaction */
-    if (ph->pdu_header.pdu_type)
+    /* currently the only thing we will re-ack is the FIN. */
+    if (txn->history->dir == CF_Direction_TX)
     {
-        /* file data PDU */
-        /* being idle and receiving a file data PDU means that no active transaction knew
-         * about the transaction in progress, so most likely PDUs were missed. */
-
-        /* if class 2, switch into R2 state and let it handle */
-        /* don't forget to bind the transaction */
-        if (ph->pdu_header.txm_mode)
+        if (ph->fdirective.directive_code == CF_CFDP_FileDirective_FIN)
         {
-            /* R1, can't do anything without metadata first */
-            t->state = CF_TxnState_DROP; /* drop all incoming */
-            /* use inactivity timer to ultimately free the state */
-        }
-        else
-        {
-            /* R2 can handle missing metadata, so go ahead and create a temp file */
-            t->state = CF_TxnState_R2;
-            CF_CFDP_R_Init(t);
-            CF_CFDP_DispatchRecv(t, ph); /* re-dispatch to enter r2 */
+            CF_CFDP_S_SubstateRecvFin(txn, ph);
         }
     }
     else
     {
-        fdh = &ph->fdirective;
-
-        /* file directive PDU, but we are in an idle state. It only makes sense right now to accept metadata PDU. */
-        switch (fdh->directive_code)
+        if (ph->fdirective.directive_code == CF_CFDP_FileDirective_EOF)
         {
-            case CF_CFDP_FileDirective_METADATA:
-                status = CF_CFDP_RecvMd(t, ph);
-                if (!status)
-                {
-                    /* NOTE: whether or not class 1 or 2, get a free chunks. It's cheap, and simplifies cleanup path */
-                    t->state            = ph->pdu_header.txm_mode ? CF_TxnState_R1 : CF_TxnState_R2;
-                    t->flags.rx.md_recv = 1;
-                    CF_CFDP_R_Init(t); /* initialize R */
-                }
-                else
-                {
-                    CFE_EVS_SendEvent(CF_EID_ERR_CFDP_IDLE_MD, CFE_EVS_EventType_ERROR,
-                                      "CF: got invalid md pdu -- abandoning transaction");
-                    ++CF_AppData.hk.channel_hk[t->chan_num].counters.recv.error;
-                    /* leave state as idle, which will reset below */
-                }
-                break;
-            default:
-                CFE_EVS_SendEvent(CF_EID_ERR_CFDP_FD_UNHANDLED, CFE_EVS_EventType_ERROR,
-                                  "CF: unhandled file directive code 0x%02x in idle state", fdh->directive_code);
-                ++CF_AppData.hk.channel_hk[t->chan_num].counters.recv.error;
-                break;
+            CF_CFDP_R_SubstateRecvEof(txn, ph);
         }
-    }
-
-    if (t->state == CF_TxnState_IDLE)
-    {
-        /* state was not changed, so free the transaction */
-        CF_CFDP_ResetTransaction(t, 0);
     }
 }
 
@@ -949,31 +1040,217 @@ void CF_CFDP_RecvIdle(CF_Transaction_t *t, CF_Logical_PduBuffer_t *ph)
  * See description in cf_cfdp.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-int32 CF_CFDP_InitEngine(void)
+void CF_CFDP_RecvInit(CF_Transaction_t *txn, CF_Logical_PduBuffer_t *ph)
+{
+    /* if dispatching a txn that is still in INIT, it means something went wrong with
+     * the early setup.  It is an error so free the transaction */
+    CF_CFDP_FinishTransaction(txn, false);
+}
+
+/*----------------------------------------------------------------
+ *
+ * Application-scope internal function
+ * See description in cf_cfdp.h for argument/return detail
+ *
+ *-----------------------------------------------------------------*/
+void CF_CFDP_AllocChunkList(CF_Transaction_t *txn)
+{
+    /* all RX transactions will need a chunk list to track file segments */
+    txn->chunks = CF_CFDP_FindUnusedChunks(CF_GetChannelFromTxn(txn), txn->history->dir);
+    if (txn->chunks == NULL)
+    {
+        CFE_EVS_SendEvent(CF_CFDP_NO_CHUNKLIST_AVAIL_EID,
+                          CFE_EVS_EventType_ERROR,
+                          "CF: cannot get chunklist -- abandoning transaction %u\n",
+                          (unsigned int)txn->history->seq_num);
+
+        CF_CFDP_SetTxnStatus(txn, CF_TxnStatus_NO_RESOURCE);
+    }
+}
+
+/*----------------------------------------------------------------
+ *
+ * Application-scope internal function
+ * See description in cf_cfdp.h for argument/return detail
+ *
+ *-----------------------------------------------------------------*/
+void CF_CFDP_SetupTxTransaction(CF_Transaction_t *txn)
+{
+    /* to be processed this needs a chunklist, get one now */
+    if (txn->chunks == NULL)
+    {
+        CF_CFDP_AllocChunkList(txn);
+    }
+
+    /* if all is well then proceed to opening the file */
+    if (CF_CFDP_TxnIsOK(txn))
+    {
+        CF_CFDP_S_Init(txn);
+    }
+
+    /* For TX these txns are on the PEND queue, so they must be moved */
+    if (!CF_CFDP_TxnIsOK(txn))
+    {
+        /* Just clean up (the txn never started, no PDUs were sent, no need for holdover) */
+        CF_CFDP_RecycleTransaction(txn);
+    }
+    else
+    {
+        /* move it to the active queue */
+        CF_DequeueTransaction(txn);
+        CF_InsertSortPrio(txn, CF_QueueIdx_TX);
+        CF_CFDP_ArmInactTimer(txn);
+    }
+}
+
+/*----------------------------------------------------------------
+ *
+ * Application-scope internal function
+ * See description in cf_cfdp.h for argument/return detail
+ *
+ *-----------------------------------------------------------------*/
+void CF_CFDP_SetupRxTransaction(CF_Transaction_t *txn, CF_Logical_PduBuffer_t *ph)
+{
+    /* only RX transactions dare tread here */
+    txn->history->seq_num = ph->pdu_header.sequence_num;
+
+    /* peer_eid is always the remote partner. src_eid is always the transaction source.
+     * in this case, they are the same */
+    txn->history->peer_eid = ph->pdu_header.source_eid;
+    txn->history->src_eid  = ph->pdu_header.source_eid;
+
+    /* all RX transactions will need a chunk list to track file segments */
+    if (txn->chunks == NULL)
+    {
+        CF_CFDP_AllocChunkList(txn);
+    }
+
+    /* NOTE: RX transactions are created on-demand by received PDUs, so these always
+     * must be retained even if it has already failed.  More PDUs are likely
+     * to still arrive and they need to be associable with this Txn.  However we should
+     * never put anything with no chunklist into R1 or R2 state, so go direct to holdover
+     * if that happens. */
+    if (!CF_CFDP_TxnIsOK(txn))
+    {
+        txn->state = CF_TxnState_HOLD;
+    }
+    else
+    {
+        txn->reliable_mode = !ph->pdu_header.txm_mode;
+        txn->state         = txn->reliable_mode ? CF_TxnState_R2 : CF_TxnState_R1;
+
+        CF_CFDP_R_Init(txn);
+    }
+
+    /* this timer is always needed to eventually recycle this txn */
+    CF_CFDP_ArmInactTimer(txn);
+}
+
+/*----------------------------------------------------------------
+ *
+ * Application-scope internal function
+ * See description in cf_cfdp.h for argument/return detail
+ *
+ *-----------------------------------------------------------------*/
+void CF_CFDP_ReceivePdu(CF_Channel_t *chan, CF_Logical_PduBuffer_t *ph)
+{
+    CF_Transaction_t *txn;
+    uint8             chan_num = (chan - CF_AppData.engine.channels);
+
+    /* This decodes the header in the PDU.  If it fails it sends the relevent event
+     * and increments any necessary counters. */
+    if (CF_CFDP_RecvPh(chan_num, ph) != CFE_SUCCESS)
+    {
+        /* drop it, nothing more to do */
+        return;
+    }
+
+    /* got a valid PDU -- look it up by sequence number */
+    txn = CF_FindTransactionBySequenceNumber(chan, ph->pdu_header.sequence_num, ph->pdu_header.source_eid);
+    if (txn == NULL)
+    {
+        /* if no match found, then check if we are the destination entity id.
+         * If so then this would be the first PDU of an RX transaction */
+        if (ph->pdu_header.destination_eid == CF_AppData.config_table->local_eid)
+        {
+            /* we didn't find a match, so assign it to a transaction */
+            txn = CF_CFDP_StartRxTransaction(chan_num);
+            if (txn == NULL)
+            {
+                CFE_EVS_SendEvent(
+                    CF_CFDP_RX_DROPPED_ERR_EID,
+                    CFE_EVS_EventType_ERROR,
+                    "CF: dropping packet from %lu transaction number 0x%08lx due max RX transactions reached",
+                    (unsigned long)ph->pdu_header.source_eid,
+                    (unsigned long)ph->pdu_header.sequence_num);
+            }
+            else
+            {
+                /* set up the new transaction according to fields in the PDU header */
+                /* this should put it in the correct R state (R1 or R2) for future dispatch */
+                CF_CFDP_SetupRxTransaction(txn, ph);
+            }
+        }
+        else
+        {
+            CFE_EVS_SendEvent(CF_CFDP_INVALID_DST_ERR_EID,
+                              CFE_EVS_EventType_ERROR,
+                              "CF: dropping packet for invalid destination eid 0x%lx",
+                              (unsigned long)ph->pdu_header.destination_eid);
+        }
+    }
+
+    if (txn != NULL)
+    {
+        /* found one! Send it to the transaction state processor */
+        CF_Assert(txn->state != CF_TxnState_UNDEF);
+        CF_CFDP_DispatchRecv(txn, ph);
+    }
+}
+
+/*----------------------------------------------------------------
+ *
+ * Application-scope internal function
+ * See description in cf_cfdp.h for argument/return detail
+ *
+ *-----------------------------------------------------------------*/
+CFE_Status_t CF_CFDP_InitEngine(void)
 {
     /* initialize all transaction nodes */
+    CF_History_t      *history;
+    CF_Transaction_t  *txn = CF_AppData.engine.transactions;
+    CF_ChunkWrapper_t *cw  = CF_AppData.engine.chunks;
+    CF_CListNode_t   **list_head;
+    CFE_Status_t       ret              = CFE_SUCCESS;
+    int                chunk_mem_offset = 0;
     int                i;
     int                j;
-    int                chunk_mem_offset = 0;
-    CF_Transaction_t * t                = CF_AppData.engine.transactions;
-    CF_ChunkWrapper_t *c                = CF_AppData.engine.chunks;
-    int32              ret              = CFE_SUCCESS;
+    int                k;
+    char               nbuf[64];
 
-    static const int CF_DIR_MAX_CHUNKS[CF_Direction_NUM][CF_NUM_CHANNELS] = {CF_CHANNEL_NUM_RX_CHUNKS_PER_TRANSACTION,
-                                                                             CF_CHANNEL_NUM_TX_CHUNKS_PER_TRANSACTION};
+    static const int CF_DIR_MAX_CHUNKS[CF_Direction_NUM][CF_NUM_CHANNELS] = {
+        CF_CHANNEL_NUM_RX_CHUNKS_PER_TRANSACTION,
+        CF_CHANNEL_NUM_TX_CHUNKS_PER_TRANSACTION
+    };
 
     memset(&CF_AppData.engine, 0, sizeof(CF_AppData.engine));
 
+    /* Ensure that the temp directory exists (ignore error if it already exists) */
+    OS_mkdir(CF_AppData.config_table->tmp_dir, 0);
+
     for (i = 0; i < CF_NUM_CHANNELS; ++i)
     {
-        char nbuf[64];
         snprintf(nbuf, sizeof(nbuf) - 1, "%s%d", CF_CHANNEL_PIPE_PREFIX, i);
-        ret = CFE_SB_CreatePipe(&CF_AppData.engine.channels[i].pipe, CF_AppData.config_table->chan[i].pipe_depth_input,
+        ret = CFE_SB_CreatePipe(&CF_AppData.engine.channels[i].pipe,
+                                CF_AppData.config_table->chan[i].pipe_depth_input,
                                 nbuf);
         if (ret != CFE_SUCCESS)
         {
-            CFE_EVS_SendEvent(CF_EID_ERR_INIT_PIPE, CFE_EVS_EventType_ERROR,
-                              "CF: failed to create pipe %s, returned 0x%08lx", nbuf, (unsigned long)ret);
+            CFE_EVS_SendEvent(CF_CR_CHANNEL_PIPE_ERR_EID,
+                              CFE_EVS_EventType_ERROR,
+                              "CF: failed to create pipe %s, returned 0x%08lx",
+                              nbuf,
+                              (unsigned long)ret);
             break;
         }
 
@@ -982,9 +1259,11 @@ int32 CF_CFDP_InitEngine(void)
                                     CF_AppData.config_table->chan[i].pipe_depth_input);
         if (ret != CFE_SUCCESS)
         {
-            CFE_EVS_SendEvent(CF_EID_ERR_INIT_SUB, CFE_EVS_EventType_ERROR,
+            CFE_EVS_SendEvent(CF_INIT_SUB_ERR_EID,
+                              CFE_EVS_EventType_ERROR,
                               "CF: failed to subscribe to MID 0x%lx, returned 0x%08lx",
-                              (unsigned long)CF_AppData.config_table->chan[i].mid_input, (unsigned long)ret);
+                              (unsigned long)CF_AppData.config_table->chan[i].mid_input,
+                              (unsigned long)ret);
             break;
         }
 
@@ -1013,41 +1292,43 @@ int32 CF_CFDP_InitEngine(void)
 
             if (ret != OS_SUCCESS)
             {
-                CFE_EVS_SendEvent(CF_EID_ERR_INIT_SEM, CFE_EVS_EventType_ERROR,
+                CFE_EVS_SendEvent(CF_INIT_SEM_ERR_EID,
+                                  CFE_EVS_EventType_ERROR,
                                   "CF: failed to get sem id for name %s, error=%ld",
-                                  CF_AppData.config_table->chan[i].sem_name, (long)ret);
+                                  CF_AppData.config_table->chan[i].sem_name,
+                                  (long)ret);
                 break;
             }
         }
 
-        for (j = 0; j < CF_NUM_TRANSACTIONS_PER_CHANNEL; ++j, ++t)
+        for (j = 0; j < CF_NUM_TRANSACTIONS_PER_CHANNEL; ++j, ++txn)
         {
-            int k;
+            /* Initially put this on the free list for this channel */
+            CF_FreeTransaction(txn, i);
 
-            t->chan_num = i;
-            CF_FreeTransaction(t);
-
-            for (k = 0; k < CF_Direction_NUM; ++k, ++c)
+            for (k = 0; k < CF_Direction_NUM; ++k, ++cw)
             {
+                list_head = CF_GetChunkListHead(&CF_AppData.engine.channels[i], k);
+
                 CF_Assert((chunk_mem_offset + CF_DIR_MAX_CHUNKS[k][i]) <= CF_NUM_CHUNKS_ALL_CHANNELS);
-                CF_ChunkListInit(&c->chunks, CF_DIR_MAX_CHUNKS[k][i], &CF_AppData.engine.chunk_mem[chunk_mem_offset]);
+                CF_ChunkListInit(&cw->chunks, CF_DIR_MAX_CHUNKS[k][i], &CF_AppData.engine.chunk_mem[chunk_mem_offset]);
                 chunk_mem_offset += CF_DIR_MAX_CHUNKS[k][i];
-                CF_CList_InitNode(&c->cl_node);
-                CF_CList_InsertBack(&CF_AppData.engine.channels[i].cs[k], &c->cl_node);
+                CF_CList_InitNode(&cw->cl_node);
+                CF_CList_InsertBack(list_head, &cw->cl_node);
             }
         }
 
         for (j = 0; j < CF_NUM_HISTORIES_PER_CHANNEL; ++j)
         {
-            CF_History_t *h = &CF_AppData.engine.histories[(i * CF_NUM_HISTORIES_PER_CHANNEL) + j];
-            CF_CList_InitNode(&h->cl_node);
-            CF_CList_InsertBack_Ex(&CF_AppData.engine.channels[i], CF_QueueIdx_HIST_FREE, &h->cl_node);
+            history = &CF_AppData.engine.histories[(i * CF_NUM_HISTORIES_PER_CHANNEL) + j];
+            CF_CList_InitNode(&history->cl_node);
+            CF_CList_InsertBack_Ex(&CF_AppData.engine.channels[i], CF_QueueIdx_HIST_FREE, &history->cl_node);
         }
     }
 
     if (ret == CFE_SUCCESS)
     {
-        CF_AppData.engine.enabled = 1;
+        CF_AppData.engine.enabled = true;
     }
 
     return ret;
@@ -1059,76 +1340,46 @@ int32 CF_CFDP_InitEngine(void)
  * See description in cf_cfdp.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-int CF_CFDP_CycleTxFirstActive(CF_CListNode_t *node, void *context)
+void CF_CFDP_S_Tick_NewData(CF_Transaction_t *txn)
 {
-    CF_CFDP_CycleTx_args_t *args = (CF_CFDP_CycleTx_args_t *)context;
-    CF_Transaction_t *      t    = container_of(node, CF_Transaction_t, cl_node);
-    int                     ret  = 1; /* default option is exit traversal */
+    uint32        last_outgoing_counter;
+    CF_Channel_t *chan;
 
-    if (t->flags.com.suspended)
+    if (!txn->flags.com.suspended && txn->state_data.sub_state == CF_TxSubState_DATA_NORMAL)
     {
-        ret = 0; /* suspended, so move on to next */
+        /* this is a candidate for sending data */
+        chan = CF_GetChannelFromTxn(txn);
     }
     else
     {
-        CF_Assert(t->flags.com.q_index == CF_QueueIdx_TXA); /* huh? */
-
-        /* if no more messages, then c->cur will be set.
-         * If the transaction sent the last filedata pdu and eof, it will move itself
-         * off the active queue. Run until either of these occur. */
-        while (!args->c->cur && t->flags.com.q_index == CF_QueueIdx_TXA)
-        {
-            CFE_ES_PerfLogEntry(CF_PERF_ID_PDUSENT(t->chan_num));
-            CF_CFDP_DispatchTx(t);
-            CFE_ES_PerfLogExit(CF_PERF_ID_PDUSENT(t->chan_num));
-        }
-
-        args->ran_one = 1;
+        chan = NULL;
     }
 
-    return ret;
-}
-
-/*----------------------------------------------------------------
- *
- * Application-scope internal function
- * See description in cf_cfdp.h for argument/return detail
- *
- *-----------------------------------------------------------------*/
-void CF_CFDP_CycleTx(CF_Channel_t *c)
-{
-    CF_Transaction_t *     t;
-    CF_CFDP_CycleTx_args_t args;
-
-    if (CF_AppData.config_table->chan[(c - CF_AppData.engine.channels)].dequeue_enabled)
+    if (chan != NULL)
     {
-        args = (CF_CFDP_CycleTx_args_t) {c, 0};
+        /*
+         * Run the TXN - Every call to DispatchTx should produce an outgoing PDU.
+         * If it does not, then it means this is blocked for some reason. Do not keep
+         * looping the same TXN if it is not making progress.  Exit this loop and
+         * come back next tick.
+         *
+         * On the next tick, the state will be checked by the tick processor and
+         * may change out of DATA_NORMAL if necessary.  Otherwise if it stays in
+         * DATA_NORMAL we will simply resume.
+         *
+         * Note the loop here is to adhere to the priority ordering.  Items in the TX
+         * queue are ordered by priority so we should focus only on the first entry
+         * when sending new file data, then return CF_CLIST_EXIT to stop.  If we exited
+         * with CF_CLIST_CONT it would effectively round robin between all entries.
+         */
+        do
+        {
+            last_outgoing_counter = chan->outgoing_counter;
 
-        /* loop through as long as there are pending transactions, and a message buffer to send their pdus on */
-
-        /* NOTE: tick processing is higher priority than sending new filedata pdus, so only send however many
-         * PDUs that can be sent once we get to here */
-        if (!c->cur)
-        { /* don't enter if cur is set, since we need to pick up where we left off on tick processing next wakeup */
-
-            while (true)
-            {
-                /* Attempt to run something on TXA */
-                CF_CList_Traverse(c->qs[CF_QueueIdx_TXA], CF_CFDP_CycleTxFirstActive, &args);
-
-                /* Keep going until CF_QueueIdx_PEND is empty or something is run */
-                if (args.ran_one || c->qs[CF_QueueIdx_PEND] == NULL)
-                {
-                    break;
-                }
-
-                t = container_of(c->qs[CF_QueueIdx_PEND], CF_Transaction_t, cl_node);
-                CF_MoveTransaction(t, CF_QueueIdx_TXA);
-            }
-        }
-
-        /* in case the loop exited due to no message buffers, clear it and start from the top next time */
-        c->cur = NULL;
+            CFE_ES_PerfLogEntry(CF_PERF_ID_PDUSENT(txn->chan_num));
+            CF_CFDP_S_SubstateSendFileData(txn);
+            CFE_ES_PerfLogExit(CF_PERF_ID_PDUSENT(txn->chan_num));
+        } while (last_outgoing_counter != chan->outgoing_counter);
     }
 }
 
@@ -1138,27 +1389,51 @@ void CF_CFDP_CycleTx(CF_Channel_t *c)
  * See description in cf_cfdp.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-int CF_CFDP_DoTick(CF_CListNode_t *node, void *context)
+bool CF_CFDP_StartFirstPending(CF_Channel_t *chan)
 {
-    int                  ret  = CF_CLIST_CONT; /* CF_CLIST_CONT means don't tick one, keep looking for cur */
-    CF_CFDP_Tick_args_t *args = (CF_CFDP_Tick_args_t *)context;
-    CF_Transaction_t *   t    = container_of(node, CF_Transaction_t, cl_node);
-    if (!args->c->cur || (args->c->cur == t))
+    CF_Transaction_t *txn;
+
+    if (chan->qs[CF_QueueIdx_PEND] == NULL)
+    {
+        /* nothing pending */
+        return false;
+    }
+
+    txn = container_of(chan->qs[CF_QueueIdx_PEND], CF_Transaction_t, cl_node);
+
+    CF_CFDP_SetupTxTransaction(txn);
+
+    /* this did something */
+    return true;
+}
+
+/*----------------------------------------------------------------
+ *
+ * Application-scope internal function
+ * See description in cf_cfdp.h for argument/return detail
+ *
+ *-----------------------------------------------------------------*/
+CF_CListTraverse_Status_t CF_CFDP_DoTick(CF_CListNode_t *node, void *context)
+{
+    CF_CListTraverse_Status_t ret  = CF_CLIST_CONT; /* CF_CLIST_CONT means don't tick one, keep looking for cur */
+    CF_CFDP_Tick_args_t      *args = (CF_CFDP_Tick_args_t *)context;
+    CF_Transaction_t         *txn  = container_of(node, CF_Transaction_t, cl_node);
+
+    if (args->resume_point == NULL || args->resume_point == txn)
     {
         /* found where we left off, so clear that and move on */
-        args->c->cur = NULL;
-        if (!t->flags.com.suspended)
+        args->resume_point = NULL;
+        if (!txn->flags.com.suspended)
         {
-            args->fn(t, &args->cont);
+            args->fn(txn);
         }
 
-        /* if args->c->cur was set to not-NULL above, then exit early */
+        /* if args->chan->cur was set to not-NULL above, then exit early */
         /* NOTE: if channel is frozen, then tick processing won't have been entered.
          *     so there is no need to check it here */
-        if (args->c->cur)
+        if (args->chan->tx_blocked)
         {
-            ret              = CF_CLIST_EXIT;
-            args->early_exit = 1;
+            ret = CF_CLIST_EXIT;
         }
     }
 
@@ -1171,60 +1446,15 @@ int CF_CFDP_DoTick(CF_CListNode_t *node, void *context)
  * See description in cf_cfdp.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-void CF_CFDP_TickTransactions(CF_Channel_t *c)
+void CF_CFDP_CompleteTick(CF_Transaction_t *txn)
 {
-    bool reset = true;
+    CF_Channel_t *chan;
 
-    void (*fns[CF_TickType_NUM_TYPES])(CF_Transaction_t *, int *) = {CF_CFDP_R_Tick, CF_CFDP_S_Tick,
-                                                                     CF_CFDP_S_Tick_Nak};
-    int qs[CF_TickType_NUM_TYPES]                                 = {CF_QueueIdx_RX, CF_QueueIdx_TXW, CF_QueueIdx_TXW};
-
-    CF_Assert(c->tick_type < CF_TickType_NUM_TYPES);
-
-    for (; c->tick_type < CF_TickType_NUM_TYPES; ++c->tick_type)
+    /* check if the TX is now blocked and if so, record this txn as the resume point */
+    chan = CF_GetChannelFromTxn(txn);
+    if (chan != NULL && chan->tx_blocked && chan->tick_resume == NULL)
     {
-        CF_CFDP_Tick_args_t args = {c, fns[c->tick_type], 0, 0};
-
-        do
-        {
-            args.cont = 0;
-            CF_CList_Traverse(c->qs[qs[c->tick_type]], CF_CFDP_DoTick, &args);
-            if (args.early_exit)
-            {
-                /* early exit means we ran out of available outgoing messages this wakeup.
-                 * If current tick type is nak response, then reset tick type. It would be
-                 * bad to let NAK response starve out RX or TXW ticks on the next cycle.
-                 *
-                 * If RX ticks use up all available messages, then we pick up where we left
-                 * off on the next cycle. (This causes some RX tick counts to be missed,
-                 * but that's ok. Precise timing isn't required.)
-                 *
-                 * This scheme allows the following priority for use of outgoing messages:
-                 *
-                 * RX state messages
-                 * TXW state messages
-                 * NAK response (could be many)
-                 *
-                 * New file data on TXA
-                 */
-                if (c->tick_type != CF_TickType_TXW_NAK)
-                {
-                    reset = false;
-                }
-
-                break;
-            }
-        } while (args.cont);
-
-        if (!reset)
-        {
-            break;
-        }
-    }
-
-    if (reset)
-    {
-        c->tick_type = CF_TickType_RX; /* reset tick type */
+        chan->tick_resume = txn;
     }
 }
 
@@ -1234,12 +1464,124 @@ void CF_CFDP_TickTransactions(CF_Channel_t *c)
  * See description in cf_cfdp.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-void CF_CFDP_InitTxnTxFile(CF_Transaction_t *t, CF_CFDP_Class_t cfdp_class, uint8 keep, uint8 chan, uint8 priority)
+void CF_CFDP_TickTransactions(CF_Channel_t *chan)
 {
-    t->chan_num = chan;
-    t->priority = priority;
-    t->keep     = keep;
-    t->state    = cfdp_class ? CF_TxnState_S2 : CF_TxnState_S1;
+    CF_CFDP_Tick_args_t targs;
+    int                 q_id;
+    uint32              last_counter;
+    uint8               curr_state;
+
+    memset(&targs, 0, sizeof(targs));
+
+    targs.chan         = chan;
+    targs.resume_point = chan->tick_resume;
+    chan->tick_resume  = NULL;
+
+    curr_state = CF_TickState_INIT;
+
+    /*
+     * tx_blocked means we ran out of available outgoing messages this wakeup.
+     * It would be bad to let deferrable traffic (NAK or new file data PDUs) starve
+     * out state msg ticks on the next cycle.
+     *
+     * If state msg ticks use up all available messages, then we pick up where we left
+     * off on the next cycle. (This causes some RX tick counts to be missed,
+     * but that's ok. Precise timing isn't required.)
+     *
+     * This scheme allows the following priority for use of outgoing messages:
+     *
+     * RX state messages
+     * TX state messages
+     * NAK response (best effort, could be many)
+     * New file data on TX (best effort, could be many)
+     */
+    while (curr_state < CF_TickState_COMPLETE)
+    {
+        last_counter = chan->outgoing_counter;
+
+        switch (curr_state)
+        {
+            case CF_TickState_RX_STATE:
+                q_id     = CF_QueueIdx_RX;
+                targs.fn = CF_CFDP_R_Tick;
+                break;
+
+            case CF_TickState_TX_STATE:
+                q_id     = CF_QueueIdx_TX;
+                targs.fn = CF_CFDP_S_Tick;
+                break;
+
+            case CF_TickState_TX_NAK:
+                q_id     = CF_QueueIdx_TX;
+                targs.fn = CF_CFDP_S_Tick_Nak;
+                break;
+
+            case CF_TickState_TX_FILEDATA:
+                /* When we get here we will send new file data. */
+                q_id     = CF_QueueIdx_TX;
+                targs.fn = CF_CFDP_S_Tick_NewData;
+                break;
+
+            default:
+                /* Do nothing */
+                targs.fn = NULL;
+                q_id     = 0;
+                break;
+        }
+
+        if (targs.fn != NULL)
+        {
+            CF_CList_Traverse(chan->qs[q_id], CF_CFDP_DoTick, &targs);
+        }
+
+        /* If blocked, stop */
+        if (chan->tx_blocked)
+        {
+            break;
+        }
+
+        /* transition to next state */
+        switch (curr_state)
+        {
+            case CF_TickState_TX_NAK:
+                /* This should be repeated so long as something was produced */
+                /* advance state only if the last pass sent nothing */
+                if (last_counter == chan->outgoing_counter)
+                {
+                    ++curr_state;
+                }
+                break;
+
+            case CF_TickState_TX_PEND:
+                /* If we got all the way to here, check the PEND queue in case something
+                 * new can be moved into TX active */
+                CF_CFDP_StartFirstPending(chan);
+
+                /* always finish after this.  We will start sending PDUs next tick. */
+                curr_state = CF_TickState_COMPLETE;
+                break;
+
+            default:
+                /* For all else, Go to next state */
+                ++curr_state;
+                break;
+        }
+    }
+}
+
+/*----------------------------------------------------------------
+ *
+ * Application-scope internal function
+ * See description in cf_cfdp.h for argument/return detail
+ *
+ *-----------------------------------------------------------------*/
+void CF_CFDP_InitTxnTxFile(CF_Transaction_t *txn, CF_CFDP_Class_t cfdp_class, uint8 keep, uint8 chan, uint8 priority)
+{
+    txn->chan_num      = chan;
+    txn->priority      = priority;
+    txn->keep          = keep;
+    txn->reliable_mode = cfdp_class;
+    txn->state         = txn->reliable_mode ? CF_TxnState_S2 : CF_TxnState_S1;
 }
 
 /*----------------------------------------------------------------
@@ -1247,31 +1589,35 @@ void CF_CFDP_InitTxnTxFile(CF_Transaction_t *t, CF_CFDP_Class_t cfdp_class, uint
  * Internal helper routine only, not part of API.
  *
  *-----------------------------------------------------------------*/
-static void CF_CFDP_TxFile_Initiate(CF_Transaction_t *t, CF_CFDP_Class_t cfdp_class, uint8 keep, uint8 chan,
-                                    uint8 priority, CF_EntityId_t dest_id)
+static void CF_CFDP_TxFile_Initiate(CF_Transaction_t *txn,
+                                    CF_CFDP_Class_t   cfdp_class,
+                                    uint8             keep,
+                                    uint8             chan,
+                                    uint8             priority,
+                                    CF_EntityId_t     dest_id)
 {
-    CFE_EVS_SendEvent(CF_EID_INF_CFDP_S_START_SEND, CFE_EVS_EventType_INFORMATION,
-                      "CF: start class %d tx of file %lu:%.*s -> %lu:%.*s", cfdp_class + 1,
-                      (unsigned long)CF_AppData.config_table->local_eid, CF_FILENAME_MAX_LEN,
-                      t->history->fnames.src_filename, (unsigned long)dest_id, CF_FILENAME_MAX_LEN,
-                      t->history->fnames.dst_filename);
+    CFE_EVS_SendEvent(CF_CFDP_S_START_SEND_INF_EID,
+                      CFE_EVS_EventType_INFORMATION,
+                      "CF: start class %d tx of file %lu:%.*s -> %lu:%.*s",
+                      cfdp_class + 1,
+                      (unsigned long)CF_AppData.config_table->local_eid,
+                      CF_FILENAME_MAX_LEN,
+                      txn->history->fnames.src_filename,
+                      (unsigned long)dest_id,
+                      CF_FILENAME_MAX_LEN,
+                      txn->history->fnames.dst_filename);
 
-    CF_CFDP_InitTxnTxFile(t, cfdp_class, keep, chan, priority);
+    CF_CFDP_InitTxnTxFile(txn, cfdp_class, keep, chan, priority);
 
     /* Increment sequence number for new transaction */
     ++CF_AppData.engine.seq_num;
 
     /* Capture info for history */
-    t->history->dir      = CF_Direction_TX;
-    t->history->seq_num  = CF_AppData.engine.seq_num;
-    t->history->src_eid  = CF_AppData.config_table->local_eid;
-    t->history->peer_eid = dest_id;
+    txn->history->seq_num  = CF_AppData.engine.seq_num;
+    txn->history->src_eid  = CF_AppData.config_table->local_eid;
+    txn->history->peer_eid = dest_id;
 
-    CF_CFDP_ArmInactTimer(t);
-
-    /* NOTE: whether or not class 1 or 2, get a free chunks. It's cheap, and simplifies cleanup path */
-    t->chunks = CF_CFDP_FindUnusedChunks(&CF_AppData.engine.channels[chan], CF_Direction_TX);
-    CF_InsertSortPrio(t, CF_QueueIdx_PEND);
+    CF_InsertSortPrio(txn, CF_QueueIdx_PEND);
 }
 
 /*----------------------------------------------------------------
@@ -1280,37 +1626,49 @@ static void CF_CFDP_TxFile_Initiate(CF_Transaction_t *t, CF_CFDP_Class_t cfdp_cl
  * See description in cf_cfdp.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-int32 CF_CFDP_TxFile(const char *src_filename, const char *dst_filename, CF_CFDP_Class_t cfdp_class, uint8 keep,
-                     uint8 chan, uint8 priority, CF_EntityId_t dest_id)
+CFE_Status_t CF_CFDP_TxFile(const char     *src_filename,
+                            const char     *dst_filename,
+                            CF_CFDP_Class_t cfdp_class,
+                            uint8           keep,
+                            uint8           chan_num,
+                            uint8           priority,
+                            CF_EntityId_t   dest_id)
 {
-    CF_Transaction_t *t;
-    CF_Channel_t *    c = &CF_AppData.engine.channels[chan];
-    CF_Assert(chan < CF_NUM_CHANNELS);
+    CF_Transaction_t *txn;
+    CF_Channel_t     *chan = &CF_AppData.engine.channels[chan_num];
+    CF_Assert(chan_num < CF_NUM_CHANNELS);
 
-    int32 ret = CFE_SUCCESS;
+    CFE_Status_t ret = CFE_SUCCESS;
 
-    if (c->num_cmd_tx == CF_MAX_COMMANDED_PLAYBACK_FILES_PER_CHAN)
+    CF_TRACE("%s(): start, channel=%d\n", __func__, (int)chan_num);
+
+    if (chan->num_cmd_tx < CF_MAX_COMMANDED_PLAYBACK_FILES_PER_CHAN)
     {
-        CFE_EVS_SendEvent(CF_EID_ERR_CFDP_MAX_CMD_TX, CFE_EVS_EventType_ERROR,
-                          "CF: max number of commanded files reached");
-        ret = -1;
+        txn = CF_FindUnusedTransaction(&CF_AppData.engine.channels[chan_num], CF_Direction_TX);
     }
     else
     {
-        t = CF_FindUnusedTransaction(&CF_AppData.engine.channels[chan]);
-        CF_Assert(t); /* should always have a free transaction at this point */
+        txn = NULL;
+    }
 
-        CF_Assert(t->state == CF_TxnState_IDLE);
-
+    if (txn == NULL)
+    {
+        CFE_EVS_SendEvent(CF_CFDP_MAX_CMD_TX_ERR_EID,
+                          CFE_EVS_EventType_ERROR,
+                          "CF: max number of commanded files reached");
+        ret = CF_ERROR;
+    }
+    else
+    {
         /* NOTE: the caller of this function ensures the provided src and dst filenames are NULL terminated */
-        strncpy(t->history->fnames.src_filename, src_filename, sizeof(t->history->fnames.src_filename) - 1);
-        t->history->fnames.src_filename[sizeof(t->history->fnames.src_filename) - 1] = 0;
-        strncpy(t->history->fnames.dst_filename, dst_filename, sizeof(t->history->fnames.dst_filename) - 1);
-        t->history->fnames.dst_filename[sizeof(t->history->fnames.dst_filename) - 1] = 0;
-        CF_CFDP_TxFile_Initiate(t, cfdp_class, keep, chan, priority, dest_id);
+        strncpy(txn->history->fnames.src_filename, src_filename, sizeof(txn->history->fnames.src_filename) - 1);
+        txn->history->fnames.src_filename[sizeof(txn->history->fnames.src_filename) - 1] = 0;
+        strncpy(txn->history->fnames.dst_filename, dst_filename, sizeof(txn->history->fnames.dst_filename) - 1);
+        txn->history->fnames.dst_filename[sizeof(txn->history->fnames.dst_filename) - 1] = 0;
+        CF_CFDP_TxFile_Initiate(txn, cfdp_class, keep, chan_num, priority, dest_id);
 
-        ++c->num_cmd_tx;
-        t->flags.tx.cmd_tx = 1;
+        ++chan->num_cmd_tx;
+        txn->flags.tx.cmd_tx = true;
     }
 
     return ret;
@@ -1318,37 +1676,77 @@ int32 CF_CFDP_TxFile(const char *src_filename, const char *dst_filename, CF_CFDP
 
 /*----------------------------------------------------------------
  *
- * Internal helper routine only, not part of API.
+ * Application-scope internal function
+ * See description in cf_cfdp.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-static int32 CF_CFDP_PlaybackDir_Initiate(CF_Playback_t *p, const char *src_filename, const char *dst_filename,
-                                          CF_CFDP_Class_t cfdp_class, uint8 keep, uint8 chan, uint8 priority,
-                                          CF_EntityId_t dest_id)
+CF_Transaction_t *CF_CFDP_StartRxTransaction(uint8 chan_num)
 {
-    int32 ret = CFE_SUCCESS;
+    CF_Channel_t     *chan = &CF_AppData.engine.channels[chan_num];
+    CF_Transaction_t *txn;
 
-    /* make sure the directory can be open */
-    ret = OS_DirectoryOpen(&p->dir_id, src_filename);
-    if (ret != OS_SUCCESS)
+    CF_TRACE("%s(): start, channel=%d\n", __func__, (int)chan_num);
+
+    if (CF_AppData.hk.Payload.channel_hk[chan_num].q_size[CF_QueueIdx_RX] < CF_MAX_SIMULTANEOUS_RX)
     {
-        CFE_EVS_SendEvent(CF_EID_ERR_CFDP_OPENDIR, CFE_EVS_EventType_ERROR,
-                          "CF: failed to open playback directory %s, error=%ld", src_filename, (long)ret);
-        ++CF_AppData.hk.channel_hk[chan].counters.fault.directory_read;
+        txn = CF_FindUnusedTransaction(chan, CF_Direction_RX);
     }
     else
     {
-        p->diropen    = 1;
-        p->busy       = 1;
-        p->keep       = keep;
-        p->priority   = priority;
-        p->dest_id    = dest_id;
-        p->cfdp_class = cfdp_class;
+        txn = NULL;
+    }
+
+    if (txn != NULL)
+    {
+        /* At this point all we know is that this is an RX transaction */
+        txn->flags.com.q_index = CF_QueueIdx_RX;
+        CF_CList_InsertBack_Ex(chan, txn->flags.com.q_index, &txn->cl_node);
+    }
+
+    return txn;
+}
+
+/*----------------------------------------------------------------
+ *
+ * Internal helper routine only, not part of API.
+ *
+ *-----------------------------------------------------------------*/
+static CFE_Status_t CF_CFDP_PlaybackDir_Initiate(CF_Playback_t  *pb,
+                                                 const char     *src_filename,
+                                                 const char     *dst_filename,
+                                                 CF_CFDP_Class_t cfdp_class,
+                                                 uint8           keep,
+                                                 uint8           chan,
+                                                 uint8           priority,
+                                                 CF_EntityId_t   dest_id)
+{
+    CFE_Status_t ret;
+
+    /* make sure the directory can be open */
+    ret = OS_DirectoryOpen(&pb->dir_id, src_filename);
+    if (ret != OS_SUCCESS)
+    {
+        CFE_EVS_SendEvent(CF_CFDP_OPENDIR_ERR_EID,
+                          CFE_EVS_EventType_ERROR,
+                          "CF: failed to open playback directory %s, error=%ld",
+                          src_filename,
+                          (long)ret);
+        ++CF_AppData.hk.Payload.channel_hk[chan].counters.fault.directory_read;
+    }
+    else
+    {
+        pb->diropen    = true;
+        pb->busy       = true;
+        pb->keep       = keep;
+        pb->priority   = priority;
+        pb->dest_id    = dest_id;
+        pb->cfdp_class = cfdp_class;
 
         /* NOTE: the caller of this function ensures the provided src and dst filenames are NULL terminated */
-        strncpy(p->fnames.src_filename, src_filename, sizeof(p->fnames.src_filename) - 1);
-        p->fnames.src_filename[sizeof(p->fnames.src_filename) - 1] = 0;
-        strncpy(p->fnames.dst_filename, dst_filename, sizeof(p->fnames.dst_filename) - 1);
-        p->fnames.dst_filename[sizeof(p->fnames.dst_filename) - 1] = 0;
+        strncpy(pb->fnames.src_filename, src_filename, sizeof(pb->fnames.src_filename) - 1);
+        pb->fnames.src_filename[sizeof(pb->fnames.src_filename) - 1] = 0;
+        strncpy(pb->fnames.dst_filename, dst_filename, sizeof(pb->fnames.dst_filename) - 1);
+        pb->fnames.dst_filename[sizeof(pb->fnames.dst_filename) - 1] = 0;
     }
 
     /* the executor will start the transfer next cycle */
@@ -1361,16 +1759,21 @@ static int32 CF_CFDP_PlaybackDir_Initiate(CF_Playback_t *p, const char *src_file
  * See description in cf_cfdp.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-int32 CF_CFDP_PlaybackDir(const char *src_filename, const char *dst_filename, CF_CFDP_Class_t cfdp_class, uint8 keep,
-                          uint8 chan, uint8 priority, uint16 dest_id)
+CFE_Status_t CF_CFDP_PlaybackDir(const char     *src_filename,
+                                 const char     *dst_filename,
+                                 CF_CFDP_Class_t cfdp_class,
+                                 uint8           keep,
+                                 uint8           chan,
+                                 uint8           priority,
+                                 uint16          dest_id)
 {
     int            i;
-    CF_Playback_t *p;
+    CF_Playback_t *pb;
 
     for (i = 0; i < CF_MAX_COMMANDED_PLAYBACK_DIRECTORIES_PER_CHAN; ++i)
     {
-        p = &CF_AppData.engine.channels[chan].playback[i];
-        if (!p->busy)
+        pb = &CF_AppData.engine.channels[chan].playback[i];
+        if (!pb->busy)
         {
             break;
         }
@@ -1378,11 +1781,11 @@ int32 CF_CFDP_PlaybackDir(const char *src_filename, const char *dst_filename, CF
 
     if (i == CF_MAX_COMMANDED_PLAYBACK_DIRECTORIES_PER_CHAN)
     {
-        CFE_EVS_SendEvent(CF_EID_ERR_CFDP_DIR_SLOT, CFE_EVS_EventType_ERROR, "CF: no playback dir slot available");
-        return -1;
+        CFE_EVS_SendEvent(CF_CFDP_DIR_SLOT_ERR_EID, CFE_EVS_EventType_ERROR, "CF: no playback dir slot available");
+        return CF_ERROR;
     }
 
-    return CF_CFDP_PlaybackDir_Initiate(p, src_filename, dst_filename, cfdp_class, keep, chan, priority, dest_id);
+    return CF_CFDP_PlaybackDir_Initiate(pb, src_filename, dst_filename, cfdp_class, keep, chan, priority, dest_id);
 }
 
 /*----------------------------------------------------------------
@@ -1391,62 +1794,85 @@ int32 CF_CFDP_PlaybackDir(const char *src_filename, const char *dst_filename, CF
  * See description in cf_cfdp.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-void CF_CFDP_ProcessPlaybackDirectory(CF_Channel_t *c, CF_Playback_t *p)
+void CF_CFDP_ProcessPlaybackDirectory(CF_Channel_t *chan, CF_Playback_t *pb)
 {
-    CF_Transaction_t *pt;
+    CF_Transaction_t *txn;
     os_dirent_t       dirent;
+    int32             status;
+
     /* either there's no transaction (first one) or the last one was finished, so check for a new one */
 
     memset(&dirent, 0, sizeof(dirent));
 
-    while (p->diropen && (p->num_ts < CF_NUM_TRANSACTIONS_PER_PLAYBACK))
+    while (pb->diropen && (pb->num_ts < CF_NUM_TRANSACTIONS_PER_PLAYBACK))
     {
-        int32 status;
-
-        CFE_ES_PerfLogEntry(CF_PERF_ID_DIRREAD);
-        status = OS_DirectoryRead(p->dir_id, &dirent);
-        CFE_ES_PerfLogExit(CF_PERF_ID_DIRREAD);
-
-        if (status == CFE_SUCCESS)
+        if (pb->pending_file[0] == 0)
         {
+            CFE_ES_PerfLogEntry(CF_PERF_ID_DIRREAD);
+            status = OS_DirectoryRead(pb->dir_id, &dirent);
+            CFE_ES_PerfLogExit(CF_PERF_ID_DIRREAD);
+
+            if (status != OS_SUCCESS)
+            {
+                /* PFTO: can we figure out the difference between "end of dir" and an error? */
+                OS_DirectoryClose(pb->dir_id);
+                pb->diropen = false;
+                break;
+            }
+
             if (!strcmp(dirent.FileName, ".") || !strcmp(dirent.FileName, ".."))
             {
                 continue;
             }
 
-            pt = CF_FindUnusedTransaction(c);
-            CF_Assert(pt); /* should be impossible not to have one because there are limits on the number of uses of
-                                them */
-
-            /* the -1 below is to make room for the slash */
-            snprintf(pt->history->fnames.src_filename, sizeof(pt->history->fnames.src_filename), "%.*s/%.*s",
-                     CF_FILENAME_MAX_PATH - 1, p->fnames.src_filename, CF_FILENAME_MAX_NAME - 1, dirent.FileName);
-            snprintf(pt->history->fnames.dst_filename, sizeof(pt->history->fnames.dst_filename), "%.*s/%.*s",
-                     CF_FILENAME_MAX_PATH - 1, p->fnames.dst_filename, CF_FILENAME_MAX_NAME - 1, dirent.FileName);
-
-            /* in case snprintf didn't have room for NULL terminator */
-            pt->history->fnames.src_filename[CF_FILENAME_MAX_LEN - 1] = 0;
-            pt->history->fnames.dst_filename[CF_FILENAME_MAX_LEN - 1] = 0;
-
-            CF_CFDP_TxFile_Initiate(pt, p->cfdp_class, p->keep, (c - CF_AppData.engine.channels), p->priority,
-                                    p->dest_id);
-
-            pt->p = p;
-            ++p->num_ts;
+            strncpy(pb->pending_file, OS_DIRENTRY_NAME(dirent), sizeof(pb->pending_file) - 1);
+            pb->pending_file[sizeof(pb->pending_file) - 1] = 0;
         }
         else
         {
-            /* PFTO: can we figure out the difference between "end of dir" and an error? */
-            OS_DirectoryClose(p->dir_id);
-            p->diropen = 0;
+            txn = CF_FindUnusedTransaction(chan, CF_Direction_TX);
+            if (txn == NULL)
+            {
+                /* while not expected this can certainly happen, because
+                 * rx transactions consume in these as well. */
+                /* should not need to do anything special, will come back next tick */
+                break;
+            }
+
+            snprintf(txn->history->fnames.src_filename,
+                     sizeof(txn->history->fnames.src_filename),
+                     "%.*s/%.*s",
+                     CF_FILENAME_MAX_PATH - 1,
+                     pb->fnames.src_filename,
+                     CF_FILENAME_MAX_NAME - 1,
+                     pb->pending_file);
+            snprintf(txn->history->fnames.dst_filename,
+                     sizeof(txn->history->fnames.dst_filename),
+                     "%.*s/%.*s",
+                     CF_FILENAME_MAX_PATH - 1,
+                     pb->fnames.dst_filename,
+                     CF_FILENAME_MAX_NAME - 1,
+                     pb->pending_file);
+
+            CF_CFDP_TxFile_Initiate(txn,
+                                    pb->cfdp_class,
+                                    pb->keep,
+                                    (chan - CF_AppData.engine.channels),
+                                    pb->priority,
+                                    pb->dest_id);
+
+            txn->pb = pb;
+            ++pb->num_ts;
+
+            pb->pending_file[0] = 0; /* continue reading dir */
         }
     }
 
-    if (!p->diropen && !p->num_ts)
+    if (!pb->diropen && !pb->num_ts)
     {
         /* the directory has been exhausted, and there are no more active transactions
          * for this playback -- so mark it as not busy */
-        p->busy = 0;
+        pb->busy = false;
     }
 }
 
@@ -1479,16 +1905,17 @@ static void CF_CFDP_UpdatePollPbCounted(CF_Playback_t *pb, int up, uint8 *counte
  * Internal helper routine only, not part of API.
  *
  *-----------------------------------------------------------------*/
-static void CF_CFDP_ProcessPlaybackDirectories(CF_Channel_t *c)
+static void CF_CFDP_ProcessPlaybackDirectories(CF_Channel_t *chan)
 {
     int       i;
-    const int chan_index = (c - CF_AppData.engine.channels);
+    const int chan_index = (chan - CF_AppData.engine.channels);
 
     for (i = 0; i < CF_MAX_COMMANDED_PLAYBACK_DIRECTORIES_PER_CHAN; ++i)
     {
-        CF_CFDP_ProcessPlaybackDirectory(c, &c->playback[i]);
-        CF_CFDP_UpdatePollPbCounted(&c->playback[i], c->playback[i].busy,
-                                    &CF_AppData.hk.channel_hk[chan_index].playback_counter);
+        CF_CFDP_ProcessPlaybackDirectory(chan, &chan->playback[i]);
+        CF_CFDP_UpdatePollPbCounted(&chan->playback[i],
+                                    chan->playback[i].busy,
+                                    &CF_AppData.hk.Payload.channel_hk[chan_index].playback_counter);
     }
 }
 
@@ -1498,59 +1925,72 @@ static void CF_CFDP_ProcessPlaybackDirectories(CF_Channel_t *c)
  * See description in cf_cfdp.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-void CF_CFDP_ProcessPollingDirectories(CF_Channel_t *c)
+void CF_CFDP_ProcessPollingDirectories(CF_Channel_t *chan)
 {
-    int i;
+    CF_Poll_t          *poll;
+    CF_ChannelConfig_t *cc;
+    CF_PollDir_t       *pd;
+    int                 i;
+    int                 chan_index;
+    int                 count_check;
+    int                 ret;
 
     for (i = 0; i < CF_MAX_POLLING_DIR_PER_CHAN; ++i)
     {
-        CF_Poll_t *         p           = &c->poll[i];
-        int                 chan_index  = (c - CF_AppData.engine.channels);
-        CF_ChannelConfig_t *cc          = &CF_AppData.config_table->chan[chan_index];
-        CF_PollDir_t *      pd          = &cc->polldir[i];
-        int                 count_check = 0;
+        poll        = &chan->poll[i];
+        chan_index  = (chan - CF_AppData.engine.channels);
+        cc          = &CF_AppData.config_table->chan[chan_index];
+        pd          = &cc->polldir[i];
+        count_check = 0;
 
-        if (pd->enabled && pd->interval_sec)
+        if (pd->enabled)
         {
-            /* only handle polling for polldirs configured with a non-zero interval */
-            if (!p->pb.busy && !p->pb.num_ts)
+            if (!poll->pb.busy && !poll->pb.num_ts)
             {
-                if (!p->timer_set)
+                if (!poll->timer_set && pd->interval_sec)
                 {
                     /* timer was not set, so set it now */
-                    CF_Timer_InitRelSec(&p->interval_timer, pd->interval_sec);
-                    p->timer_set = 1;
+                    CF_Timer_InitRelSec(&poll->interval_timer, pd->interval_sec);
+                    poll->timer_set = true;
                 }
-                else if (CF_Timer_Expired(&p->interval_timer))
+                else if (CF_Timer_Expired(&poll->interval_timer))
                 {
                     /* the timer has expired */
-                    int ret = CF_CFDP_PlaybackDir_Initiate(&p->pb, pd->src_dir, pd->dst_dir, pd->cfdp_class, 0,
-                                                           chan_index, pd->priority, pd->dest_eid);
+                    ret = CF_CFDP_PlaybackDir_Initiate(&poll->pb,
+                                                       pd->src_dir,
+                                                       pd->dst_dir,
+                                                       pd->cfdp_class,
+                                                       0,
+                                                       chan_index,
+                                                       pd->priority,
+                                                       pd->dest_eid);
                     if (!ret)
                     {
-                        p->timer_set = 0;
+                        poll->timer_set = false;
                     }
                     else
                     {
                         /* error occurred in playback directory, so reset the timer */
                         /* an event is sent in CF_CFDP_PlaybackDir_Initiate so there is no reason to
                          * to have another here */
-                        CF_Timer_InitRelSec(&p->interval_timer, pd->interval_sec);
+                        CF_Timer_InitRelSec(&poll->interval_timer, pd->interval_sec);
                     }
                 }
                 else
-                    CF_Timer_Tick(&p->interval_timer);
+                {
+                    CF_Timer_Tick(&poll->interval_timer);
+                }
             }
             else
             {
                 /* playback is active, so step it */
-                CF_CFDP_ProcessPlaybackDirectory(c, &p->pb);
+                CF_CFDP_ProcessPlaybackDirectory(chan, &poll->pb);
             }
 
             count_check = 1;
         }
 
-        CF_CFDP_UpdatePollPbCounted(&p->pb, count_check, &CF_AppData.hk.channel_hk[chan_index].poll_counter);
+        CF_CFDP_UpdatePollPbCounted(&poll->pb, count_check, &CF_AppData.hk.Payload.channel_hk[chan_index].poll_counter);
     }
 }
 
@@ -1562,32 +2002,28 @@ void CF_CFDP_ProcessPollingDirectories(CF_Channel_t *c)
  *-----------------------------------------------------------------*/
 void CF_CFDP_CycleEngine(void)
 {
-    int i;
+    CF_Channel_t *chan;
+    int           i;
 
     if (CF_AppData.engine.enabled)
     {
         for (i = 0; i < CF_NUM_CHANNELS; ++i)
         {
-            CF_Channel_t *c                    = &CF_AppData.engine.channels[i];
-            CF_AppData.engine.outgoing_counter = 0;
+            chan = &CF_AppData.engine.channels[i];
+
+            chan->outgoing_counter = 0;
+            chan->tx_blocked       = false;
 
             /* consume all received messages, even if channel is frozen */
-            CF_CFDP_ReceiveMessage(c);
+            CF_CFDP_ReceiveMessage(chan);
 
-            if (!CF_AppData.hk.channel_hk[i].frozen)
+            if (!CF_AppData.hk.Payload.channel_hk[i].frozen)
             {
-                /* handle ticks before tx cycle. Do this because there may be a limited number of TX messages available
-                 * this cycle, and it's important to respond to class 2 ACK/NAK more than it is to send new filedata
-                 * PDUs. */
-
                 /* cycle all transactions (tick) */
-                CF_CFDP_TickTransactions(c);
+                CF_CFDP_TickTransactions(chan);
 
-                /* cycle the current tx transaction */
-                CF_CFDP_CycleTx(c);
-
-                CF_CFDP_ProcessPlaybackDirectories(c);
-                CF_CFDP_ProcessPollingDirectories(c);
+                CF_CFDP_ProcessPlaybackDirectories(chan);
+                CF_CFDP_ProcessPollingDirectories(chan);
             }
         }
     }
@@ -1599,66 +2035,116 @@ void CF_CFDP_CycleEngine(void)
  * See description in cf_cfdp.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-void CF_CFDP_ResetTransaction(CF_Transaction_t *t, int keep_history)
+void CF_CFDP_FinishTransaction(CF_Transaction_t *txn, bool keep_history)
 {
-    CF_Channel_t *c = &CF_AppData.engine.channels[t->chan_num];
-    CF_Assert(t->chan_num < CF_NUM_CHANNELS);
+    CF_Channel_t *chan;
 
-    CF_CFDP_SendEotPkt(t);
+    CF_TRACE("%s(): seq=%d\n", __func__, txn->history ? (int)txn->history->seq_num : -1);
 
-    CF_DequeueTransaction(t);
-
-    if (OS_ObjectIdDefined(t->fd))
+    if (txn->flags.com.q_index == CF_QueueIdx_FREE)
     {
-        CF_WrappedClose(t->fd);
-        if (!t->keep)
+        CFE_EVS_SendEvent(CF_RESET_FREED_XACT_DBG_EID,
+                          CFE_EVS_EventType_DEBUG,
+                          "CF: attempt to reset a transaction that has already been freed");
+        return;
+    }
+
+    chan = CF_GetChannelFromTxn(txn);
+
+    /* this should always be */
+    CF_Assert(chan != NULL);
+
+    if (OS_ObjectIdDefined(txn->fd))
+    {
+        CF_WrappedClose(txn->fd);
+        txn->fd = OS_OBJECT_ID_UNDEFINED;
+    }
+
+    if (txn->history != NULL)
+    {
+        CF_CFDP_SendEotPkt(txn);
+
+        /* extra bookkeeping for tx direction only */
+        if (txn->history->dir == CF_Direction_TX && txn->flags.tx.cmd_tx)
         {
-            if (CF_CFDP_IsSender(t))
+            CF_Assert(chan->num_cmd_tx); /* sanity check */
+
+            --chan->num_cmd_tx;
+        }
+
+        txn->flags.com.keep_history = keep_history;
+    }
+
+    if (txn->pb)
+    {
+        /* a playback's transaction is now done, decrement the playback counter */
+        CF_Assert(txn->pb->num_ts);
+        --txn->pb->num_ts;
+    }
+
+    /* Put this transaction into the holdover state, inactivity timer will recycle it */
+    txn->state = CF_TxnState_HOLD;
+    CF_CFDP_ArmInactTimer(txn);
+}
+
+/*----------------------------------------------------------------
+ *
+ * Application-scope internal function
+ * See description in cf_cfdp.h for argument/return detail
+ *
+ *-----------------------------------------------------------------*/
+void CF_CFDP_RecycleTransaction(CF_Transaction_t *txn)
+{
+    CF_Channel_t    *chan;
+    CF_CListNode_t **chunklist_head;
+    CF_QueueIdx_t    hist_destq;
+
+    CF_TRACE("%s(): seq=%d\n", __func__, txn->history ? (int)txn->history->seq_num : -1);
+
+    /* File should have been closed by the state machine, but if
+     * it still hanging open at this point, close it now so its not leaked.
+     * This is not normal/expected so log it if this happens. */
+    if (OS_ObjectIdDefined(txn->fd))
+    {
+        CFE_ES_WriteToSysLog("%s(): Closing dangling file handle: %lu\n", __func__, OS_ObjectIdToInteger(txn->fd));
+        CF_WrappedClose(txn->fd);
+        txn->fd = OS_OBJECT_ID_UNDEFINED;
+    }
+
+    CF_DequeueTransaction(txn); /* this makes it "float" (not in any queue) */
+
+    chan = CF_GetChannelFromTxn(txn);
+
+    /* this should always be */
+    if (chan != NULL && txn->history != NULL)
+    {
+        if (txn->chunks != NULL)
+        {
+            chunklist_head = CF_GetChunkListHead(chan, txn->history->dir);
+            if (chunklist_head != NULL)
             {
-                OS_remove(t->history->fnames.src_filename);
-            }
-            else
-            {
-                OS_remove(t->history->fnames.dst_filename);
+                CF_CList_InsertBack(chunklist_head, &txn->chunks->cl_node);
+                txn->chunks = NULL;
             }
         }
-    }
 
-    /* extra bookkeeping for tx direction only */
-    if (t->history->dir == CF_Direction_TX)
-    {
-        if (t->flags.tx.cmd_tx)
+        if (txn->flags.com.keep_history)
         {
-            CF_Assert(c->num_cmd_tx); /* sanity check */
-            --c->num_cmd_tx;
+            /* move transaction history to history queue */
+            hist_destq = CF_QueueIdx_HIST;
         }
-
-        if (t->p)
+        else
         {
-            /* a playback's transaction is now done, decrement the playback counter */
-            CF_Assert(t->p->num_ts);
-            --t->p->num_ts;
+            hist_destq = CF_QueueIdx_HIST_FREE;
         }
+        CF_CList_InsertBack_Ex(chan, hist_destq, &txn->history->cl_node);
+        txn->history = NULL;
     }
 
-    /* bookkeeping for all transactions */
-    /* move transaction history to history queue */
-    if (keep_history)
-    {
-        CF_CList_InsertBack_Ex(c, CF_QueueIdx_HIST, &t->history->cl_node);
-    }
-    else
-    {
-        CF_CList_InsertBack_Ex(c, CF_QueueIdx_HIST_FREE, &t->history->cl_node);
-    }
-
-    CF_CList_InsertBack(&c->cs[!!CF_CFDP_IsSender(t)], &t->chunks->cl_node);
-
-    if (c->cur == t)
-    {
-        c->cur = NULL; /* this transaction couldn't get a message previously, so clear it here to avoid problems */
-    }
-    CF_FreeTransaction(t);
+    /* this wipes it and puts it back onto the list to be found by
+     * CF_FindUnusedTransaction().  Need to preserve the chan_num
+     * and keep it associated with this channel, though. */
+    CF_FreeTransaction(txn, txn->chan_num);
 }
 
 /*----------------------------------------------------------------
@@ -1667,12 +2153,39 @@ void CF_CFDP_ResetTransaction(CF_Transaction_t *t, int keep_history)
  * See description in cf_cfdp_r.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-void CF_CFDP_SetTxnStatus(CF_Transaction_t *t, CF_TxnStatus_t txn_stat)
+void CF_CFDP_SetTxnStatus(CF_Transaction_t *txn, CF_TxnStatus_t txn_stat)
 {
-    if (!CF_TxnStatus_IsError(t->history->txn_stat))
+    if (CF_CFDP_TxnIsOK(txn))
     {
-        t->history->txn_stat = txn_stat;
+        txn->history->txn_stat = txn_stat;
     }
+}
+
+/*----------------------------------------------------------------
+ *
+ * Application-scope internal function
+ * See description in cf_cfdp_r.h for argument/return detail
+ *
+ *-----------------------------------------------------------------*/
+CF_TxnStatus_t CF_CFDP_GetTxnStatus(const CF_Transaction_t *txn)
+{
+    if (txn->history == NULL)
+    {
+        return CF_TxnStatus_NO_RESOURCE;
+    }
+
+    return txn->history->txn_stat;
+}
+
+/*----------------------------------------------------------------
+ *
+ * Application-scope internal function
+ * See description in cf_cfdp_r.h for argument/return detail
+ *
+ *-----------------------------------------------------------------*/
+CF_TxnStatus_t CF_CFDP_TxnIsOK(const CF_Transaction_t *txn)
+{
+    return (!CF_TxnStatus_IsError(CF_CFDP_GetTxnStatus(txn)));
 }
 
 /*----------------------------------------------------------------
@@ -1681,35 +2194,38 @@ void CF_CFDP_SetTxnStatus(CF_Transaction_t *t, CF_TxnStatus_t txn_stat)
  * See description in cf_cfdp.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-void CF_CFDP_SendEotPkt(CF_Transaction_t *t)
+void CF_CFDP_SendEotPkt(CF_Transaction_t *txn)
 {
-    CF_EotPktBuf_t *PktBuf;
+    CF_EotPacket_t  *EotPktPtr;
+    CFE_SB_Buffer_t *BufPtr;
 
     /*
     ** Get a Message block of memory and initialize it
     */
-    PktBuf = (CF_EotPktBuf_t *)CFE_SB_AllocateMessageBuffer(sizeof(*PktBuf));
+    BufPtr = CFE_SB_AllocateMessageBuffer(sizeof(*EotPktPtr));
 
-    if (PktBuf != NULL)
+    if (BufPtr != NULL)
     {
-        CFE_MSG_Init(&PktBuf->eot.tlm_header.Msg, CFE_SB_ValueToMsgId(CF_EOT_TLM_MID), sizeof(*PktBuf));
+        EotPktPtr = (void *)BufPtr;
 
-        PktBuf->eot.channel    = t->chan_num;
-        PktBuf->eot.direction  = t->history->dir;
-        PktBuf->eot.fnames     = t->history->fnames;
-        PktBuf->eot.state      = t->state;
-        PktBuf->eot.txn_stat   = t->history->txn_stat;
-        PktBuf->eot.src_eid    = t->history->src_eid;
-        PktBuf->eot.peer_eid   = t->history->peer_eid;
-        PktBuf->eot.seq_num    = t->history->seq_num;
-        PktBuf->eot.fsize      = t->fsize;
-        PktBuf->eot.crc_result = t->crc.result;
+        CFE_MSG_Init(CFE_MSG_PTR(EotPktPtr->TelemetryHeader), CFE_SB_ValueToMsgId(CF_EOT_TLM_MID), sizeof(*EotPktPtr));
+
+        EotPktPtr->Payload.channel    = txn->chan_num;
+        EotPktPtr->Payload.direction  = txn->history->dir;
+        EotPktPtr->Payload.fnames     = txn->history->fnames;
+        EotPktPtr->Payload.state      = txn->state;
+        EotPktPtr->Payload.txn_stat   = txn->history->txn_stat;
+        EotPktPtr->Payload.src_eid    = txn->history->src_eid;
+        EotPktPtr->Payload.peer_eid   = txn->history->peer_eid;
+        EotPktPtr->Payload.seq_num    = txn->history->seq_num;
+        EotPktPtr->Payload.fsize      = txn->fsize;
+        EotPktPtr->Payload.crc_result = txn->crc.result;
 
         /*
         ** Timestamp and send eod of transaction telemetry
         */
-        CFE_SB_TimeStampMsg(&PktBuf->eot.tlm_header.Msg);
-        CFE_SB_TransmitBuffer(&PktBuf->SBBuf, true);
+        CFE_SB_TimeStampMsg(CFE_MSG_PTR(EotPktPtr->TelemetryHeader));
+        CFE_SB_TransmitBuffer(BufPtr, true);
     }
 }
 
@@ -1730,7 +2246,7 @@ int CF_CFDP_CopyStringFromLV(char *buf, size_t buf_maxsz, const CF_Logical_Lv_t 
 
     /* ensure output is empty */
     buf[0] = 0;
-    return -1; /* invalid len in lv? */
+    return CF_ERROR; /* invalid len in lv? */
 }
 
 /*----------------------------------------------------------------
@@ -1739,14 +2255,13 @@ int CF_CFDP_CopyStringFromLV(char *buf, size_t buf_maxsz, const CF_Logical_Lv_t 
  * See description in cf_cfdp.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-void CF_CFDP_CancelTransaction(CF_Transaction_t *t)
+void CF_CFDP_CancelTransaction(CF_Transaction_t *txn)
 {
-    void (*fns[2])(CF_Transaction_t * t) = {CF_CFDP_R_Cancel, CF_CFDP_S_Cancel};
-    if (!t->flags.com.canceled)
+    if (!txn->flags.com.canceled)
     {
-        t->flags.com.canceled = 1;
-        CF_CFDP_SetTxnStatus(t, CF_TxnStatus_CANCEL_REQUEST_RECEIVED);
-        fns[!!CF_CFDP_IsSender(t)](t);
+        /* Just set the flag, state machine will close it out */
+        txn->flags.com.canceled = true;
+        CF_CFDP_SetTxnStatus(txn, CF_TxnStatus_CANCEL_REQUEST_RECEIVED);
     }
 }
 
@@ -1756,12 +2271,12 @@ void CF_CFDP_CancelTransaction(CF_Transaction_t *t)
  * See description in cf_cfdp.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-int CF_CFDP_CloseFiles(CF_CListNode_t *n, void *context)
+CF_CListTraverse_Status_t CF_CFDP_CloseFiles(CF_CListNode_t *node, void *context)
 {
-    CF_Transaction_t *t = container_of(n, CF_Transaction_t, cl_node);
-    if (OS_ObjectIdDefined(t->fd))
+    CF_Transaction_t *txn = container_of(node, CF_Transaction_t, cl_node);
+    if (OS_ObjectIdDefined(txn->fd))
     {
-        CF_WrappedClose(t->fd);
+        CF_WrappedClose(txn->fd);
     }
     return CF_CLIST_CONT;
 }
@@ -1776,41 +2291,102 @@ void CF_CFDP_DisableEngine(void)
 {
     int                        i;
     int                        j;
-    static const CF_QueueIdx_t CLOSE_QUEUES[] = {CF_QueueIdx_RX, CF_QueueIdx_TXA, CF_QueueIdx_TXW};
-    CF_Channel_t *             c;
+    static const CF_QueueIdx_t CLOSE_QUEUES[] = { CF_QueueIdx_RX, CF_QueueIdx_TX };
+    CF_Channel_t              *chan;
 
-    CF_AppData.engine.enabled = 0;
+    CF_AppData.engine.enabled = false;
 
     for (i = 0; i < CF_NUM_CHANNELS; ++i)
     {
-        c = &CF_AppData.engine.channels[i];
+        chan = &CF_AppData.engine.channels[i];
 
         /* first, close all active files */
         for (j = 0; j < (sizeof(CLOSE_QUEUES) / sizeof(CLOSE_QUEUES[0])); ++j)
         {
-            CF_CList_Traverse(c->qs[CLOSE_QUEUES[j]], CF_CFDP_CloseFiles, NULL);
+            CF_CList_Traverse(chan->qs[CLOSE_QUEUES[j]], CF_CFDP_CloseFiles, NULL);
         }
 
         /* any playback directories need to have their directory ids closed */
         for (j = 0; j < CF_MAX_COMMANDED_PLAYBACK_DIRECTORIES_PER_CHAN; ++j)
         {
-            if (c->playback[j].busy)
+            if (chan->playback[j].busy)
             {
-                OS_DirectoryClose(c->playback[j].dir_id);
+                OS_DirectoryClose(chan->playback[j].dir_id);
             }
         }
 
         for (j = 0; j < CF_MAX_POLLING_DIR_PER_CHAN; ++j)
         {
-            if (c->poll[j].pb.busy)
+            if (chan->poll[j].pb.busy)
             {
-                OS_DirectoryClose(c->poll[j].pb.dir_id);
+                OS_DirectoryClose(chan->poll[j].pb.dir_id);
             }
         }
 
         /* finally all queue counters must be reset */
-        memset(&CF_AppData.hk.channel_hk[i].q_size, 0, sizeof(CF_AppData.hk.channel_hk[i].q_size));
+        memset(&CF_AppData.hk.Payload.channel_hk[i].q_size, 0, sizeof(CF_AppData.hk.Payload.channel_hk[i].q_size));
 
-        CFE_SB_DeletePipe(c->pipe);
+        CFE_SB_DeletePipe(chan->pipe);
     }
+}
+
+/*----------------------------------------------------------------
+ *
+ * Application-scope internal function
+ * See description in cf_cfdp_r.h for argument/return detail
+ *
+ *-----------------------------------------------------------------*/
+void CF_CFDP_GetTempName(const CF_History_t *hist, char *FileNameBuf, size_t FileNameSize)
+{
+    snprintf(FileNameBuf,
+             FileNameSize,
+             "%.*s/%lu_%lu.tmp",
+             CF_FILENAME_MAX_PATH - 1,
+             CF_AppData.config_table->tmp_dir,
+             (unsigned long)hist->src_eid,
+             (unsigned long)hist->seq_num);
+}
+
+/*----------------------------------------------------------------
+ *
+ * Application-scope internal function
+ * See description in cf_cfdp.h for argument/return detail
+ *
+ *-----------------------------------------------------------------*/
+const char *CF_CFDP_GetMoveTarget(const char *dest_dir, const char *subject_file, char *dest_buf, size_t dest_size)
+{
+    const char *result;
+    const char *filename;
+    int         dest_path_len;
+
+    result = NULL;
+    if (dest_dir != NULL && dest_dir[0] != 0)
+    {
+        filename = strrchr(subject_file, '/');
+        if (filename == NULL)
+        {
+            filename = subject_file; /* not in a dir */
+        }
+        else
+        {
+            ++filename;
+        }
+
+        dest_path_len = snprintf(dest_buf, dest_size, "%s/%s", dest_dir, filename);
+        if (dest_path_len >= dest_size && dest_size > 2)
+        {
+            /* Mark character before zero terminator to indicate truncation */
+            dest_buf[dest_size - 2] = CF_FILENAME_TRUNCATED;
+
+            /* Send event describing that the path would be truncated */
+            CFE_EVS_SendEvent(CF_EID_INF_CFDP_BUF_EXCEED,
+                              CFE_EVS_EventType_INFORMATION,
+                              "CF: destination has been truncated to %s",
+                              dest_buf);
+        }
+
+        result = dest_buf;
+    }
+
+    return result;
 }

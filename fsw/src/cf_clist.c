@@ -28,7 +28,6 @@
  *  This file is intended to be a generic class that can be used in other apps.
  */
 
-#include "cf_verify.h"
 #include "cf_clist.h"
 #include "cf_assert.h"
 
@@ -52,6 +51,8 @@ void CF_CList_InitNode(CF_CListNode_t *node)
  *-----------------------------------------------------------------*/
 void CF_CList_InsertFront(CF_CListNode_t **head, CF_CListNode_t *node)
 {
+    CF_CListNode_t *last;
+
     CF_Assert(head);
     CF_Assert(node);
     CF_Assert(node->next == node);
@@ -59,7 +60,7 @@ void CF_CList_InsertFront(CF_CListNode_t **head, CF_CListNode_t *node)
 
     if (*head)
     {
-        CF_CListNode_t *last = (*head)->prev;
+        last = (*head)->prev;
 
         node->next = *head;
         node->prev = last;
@@ -79,6 +80,8 @@ void CF_CList_InsertFront(CF_CListNode_t **head, CF_CListNode_t *node)
  *-----------------------------------------------------------------*/
 void CF_CList_InsertBack(CF_CListNode_t **head, CF_CListNode_t *node)
 {
+    CF_CListNode_t *last;
+
     CF_Assert(head);
     CF_Assert(node);
     CF_Assert(node->next == node);
@@ -90,7 +93,7 @@ void CF_CList_InsertBack(CF_CListNode_t **head, CF_CListNode_t *node)
     }
     else
     {
-        CF_CListNode_t *last = (*head)->prev;
+        last = (*head)->prev;
 
         node->next    = *head;
         (*head)->prev = node;
@@ -184,21 +187,21 @@ void CF_CList_InsertAfter(CF_CListNode_t **head, CF_CListNode_t *start, CF_CList
  *-----------------------------------------------------------------*/
 void CF_CList_Traverse(CF_CListNode_t *start, CF_CListFn_t fn, void *context)
 {
-    CF_CListNode_t *n = start;
-    CF_CListNode_t *nn;
-    int             last = 0;
+    CF_CListNode_t *node = start;
+    CF_CListNode_t *node_next;
+    bool            last = false;
 
-    if (n)
+    if (node)
     {
         do
         {
-            /* set nn in case callback removes this node from the list */
-            nn = n->next;
-            if (nn == start)
+            /* set node_next in case callback removes this node from the list */
+            node_next = node->next;
+            if (node_next == start)
             {
-                last = 1;
+                last = true;
             }
-            if (fn(n, context))
+            if (!CF_CListTraverse_Status_IS_CONTINUE(fn(node, context)))
             {
                 break;
             }
@@ -206,11 +209,11 @@ void CF_CList_Traverse(CF_CListNode_t *start, CF_CListFn_t fn, void *context)
              * but there is a special case if that item is the starting node. Since this is
              * a circular list, start is remembered so we know when to stop. Must set start
              * to the next node in this case. */
-            if ((start == n) && (n->next != nn))
+            if ((start == node) && (node->next != node_next))
             {
-                start = nn;
+                start = node_next;
             }
-            n = nn;
+            node = node_next;
         } while (!last);
     }
 }
@@ -225,24 +228,24 @@ void CF_CList_Traverse_R(CF_CListNode_t *end, CF_CListFn_t fn, void *context)
 {
     if (end)
     {
-        CF_CListNode_t *n = end->prev;
-        CF_CListNode_t *nn;
-        int             last = 0;
+        CF_CListNode_t *node = end->prev;
+        CF_CListNode_t *node_next;
+        bool            last = false;
 
-        if (n)
+        if (node)
         {
-            end = n;
+            end = node;
 
             do
             {
-                /* set nn in case callback removes this node from the list */
-                nn = n->prev;
-                if (nn == end)
+                /* set node_next in case callback removes this node from the list */
+                node_next = node->prev;
+                if (node_next == end)
                 {
-                    last = 1;
+                    last = true;
                 }
 
-                if (fn(n, context))
+                if (!CF_CListTraverse_Status_IS_CONTINUE(fn(node, context)))
                 {
                     break;
                 }
@@ -251,11 +254,11 @@ void CF_CList_Traverse_R(CF_CListNode_t *end, CF_CListFn_t fn, void *context)
                  * but there is a special case if that item is the starting node. Since this is
                  * a circular list, "end" is remembered so we know when to stop. Must set "end"
                  * to the next node in this case. */
-                if ((end == n) && (n->prev != nn))
+                if ((end == node) && (node->prev != node_next))
                 {
-                    end = nn;
+                    end = node_next;
                 }
-                n = nn;
+                node = node_next;
             } while (!last);
         }
     }

@@ -26,321 +26,110 @@
 #include "cf_cmd.h"
 #include "utgenstub.h"
 
-void UT_DefaultHandler_CF_ProcessGroundCommand(void *, UT_EntryKey_t, const UT_StubContext_t *);
-
 /*
  * ----------------------------------------------------
- * Generated stub function for CF_CmdAbandon()
+ * Generated stub function for CF_AbandonCmd()
  * ----------------------------------------------------
  */
-void CF_CmdAbandon(CFE_SB_Buffer_t *msg)
+CFE_Status_t CF_AbandonCmd(const CF_AbandonCmd_t *msg)
 {
-    UT_GenStub_AddParam(CF_CmdAbandon, CFE_SB_Buffer_t *, msg);
+    UT_GenStub_SetupReturnBuffer(CF_AbandonCmd, CFE_Status_t);
 
-    UT_GenStub_Execute(CF_CmdAbandon, Basic, NULL);
+    UT_GenStub_AddParam(CF_AbandonCmd, const CF_AbandonCmd_t *, msg);
+
+    UT_GenStub_Execute(CF_AbandonCmd, Basic, NULL);
+
+    return UT_GenStub_GetReturnValue(CF_AbandonCmd, CFE_Status_t);
 }
 
 /*
  * ----------------------------------------------------
- * Generated stub function for CF_CmdAbandon_Txn()
+ * Generated stub function for CF_Abandon_TxnCmd()
  * ----------------------------------------------------
  */
-void CF_CmdAbandon_Txn(CF_Transaction_t *t, void *ignored)
+void CF_Abandon_TxnCmd(CF_Transaction_t *txn, void *ignored)
 {
-    UT_GenStub_AddParam(CF_CmdAbandon_Txn, CF_Transaction_t *, t);
-    UT_GenStub_AddParam(CF_CmdAbandon_Txn, void *, ignored);
+    UT_GenStub_AddParam(CF_Abandon_TxnCmd, CF_Transaction_t *, txn);
+    UT_GenStub_AddParam(CF_Abandon_TxnCmd, void *, ignored);
 
-    UT_GenStub_Execute(CF_CmdAbandon_Txn, Basic, NULL);
+    UT_GenStub_Execute(CF_Abandon_TxnCmd, Basic, NULL);
 }
 
 /*
  * ----------------------------------------------------
- * Generated stub function for CF_CmdCancel()
+ * Generated stub function for CF_CancelCmd()
  * ----------------------------------------------------
  */
-void CF_CmdCancel(CFE_SB_Buffer_t *msg)
+CFE_Status_t CF_CancelCmd(const CF_CancelCmd_t *msg)
 {
-    UT_GenStub_AddParam(CF_CmdCancel, CFE_SB_Buffer_t *, msg);
+    UT_GenStub_SetupReturnBuffer(CF_CancelCmd, CFE_Status_t);
 
-    UT_GenStub_Execute(CF_CmdCancel, Basic, NULL);
+    UT_GenStub_AddParam(CF_CancelCmd, const CF_CancelCmd_t *, msg);
+
+    UT_GenStub_Execute(CF_CancelCmd, Basic, NULL);
+
+    return UT_GenStub_GetReturnValue(CF_CancelCmd, CFE_Status_t);
 }
 
 /*
  * ----------------------------------------------------
- * Generated stub function for CF_CmdCancel_Txn()
+ * Generated stub function for CF_Cancel_TxnCmd()
  * ----------------------------------------------------
  */
-void CF_CmdCancel_Txn(CF_Transaction_t *t, void *ignored)
+void CF_Cancel_TxnCmd(CF_Transaction_t *txn, void *ignored)
 {
-    UT_GenStub_AddParam(CF_CmdCancel_Txn, CF_Transaction_t *, t);
-    UT_GenStub_AddParam(CF_CmdCancel_Txn, void *, ignored);
+    UT_GenStub_AddParam(CF_Cancel_TxnCmd, CF_Transaction_t *, txn);
+    UT_GenStub_AddParam(CF_Cancel_TxnCmd, void *, ignored);
 
-    UT_GenStub_Execute(CF_CmdCancel_Txn, Basic, NULL);
+    UT_GenStub_Execute(CF_Cancel_TxnCmd, Basic, NULL);
 }
 
 /*
  * ----------------------------------------------------
- * Generated stub function for CF_CmdDisableDequeue()
+ * Generated stub function for CF_DisableDequeueCmd()
  * ----------------------------------------------------
  */
-void CF_CmdDisableDequeue(CFE_SB_Buffer_t *msg)
+CFE_Status_t CF_DisableDequeueCmd(const CF_DisableDequeueCmd_t *msg)
 {
-    UT_GenStub_AddParam(CF_CmdDisableDequeue, CFE_SB_Buffer_t *, msg);
+    UT_GenStub_SetupReturnBuffer(CF_DisableDequeueCmd, CFE_Status_t);
 
-    UT_GenStub_Execute(CF_CmdDisableDequeue, Basic, NULL);
+    UT_GenStub_AddParam(CF_DisableDequeueCmd, const CF_DisableDequeueCmd_t *, msg);
+
+    UT_GenStub_Execute(CF_DisableDequeueCmd, Basic, NULL);
+
+    return UT_GenStub_GetReturnValue(CF_DisableDequeueCmd, CFE_Status_t);
 }
 
 /*
  * ----------------------------------------------------
- * Generated stub function for CF_CmdDisableEngine()
+ * Generated stub function for CF_DisableDirPollingCmd()
  * ----------------------------------------------------
  */
-void CF_CmdDisableEngine(CFE_SB_Buffer_t *msg)
+CFE_Status_t CF_DisableDirPollingCmd(const CF_DisableDirPollingCmd_t *msg)
 {
-    UT_GenStub_AddParam(CF_CmdDisableEngine, CFE_SB_Buffer_t *, msg);
+    UT_GenStub_SetupReturnBuffer(CF_DisableDirPollingCmd, CFE_Status_t);
 
-    UT_GenStub_Execute(CF_CmdDisableEngine, Basic, NULL);
+    UT_GenStub_AddParam(CF_DisableDirPollingCmd, const CF_DisableDirPollingCmd_t *, msg);
+
+    UT_GenStub_Execute(CF_DisableDirPollingCmd, Basic, NULL);
+
+    return UT_GenStub_GetReturnValue(CF_DisableDirPollingCmd, CFE_Status_t);
 }
 
 /*
  * ----------------------------------------------------
- * Generated stub function for CF_CmdDisablePolldir()
+ * Generated stub function for CF_DisableEngineCmd()
  * ----------------------------------------------------
  */
-void CF_CmdDisablePolldir(CFE_SB_Buffer_t *msg)
+CFE_Status_t CF_DisableEngineCmd(const CF_DisableEngineCmd_t *msg)
 {
-    UT_GenStub_AddParam(CF_CmdDisablePolldir, CFE_SB_Buffer_t *, msg);
+    UT_GenStub_SetupReturnBuffer(CF_DisableEngineCmd, CFE_Status_t);
 
-    UT_GenStub_Execute(CF_CmdDisablePolldir, Basic, NULL);
-}
+    UT_GenStub_AddParam(CF_DisableEngineCmd, const CF_DisableEngineCmd_t *, msg);
 
-/*
- * ----------------------------------------------------
- * Generated stub function for CF_CmdEnableDequeue()
- * ----------------------------------------------------
- */
-void CF_CmdEnableDequeue(CFE_SB_Buffer_t *msg)
-{
-    UT_GenStub_AddParam(CF_CmdEnableDequeue, CFE_SB_Buffer_t *, msg);
+    UT_GenStub_Execute(CF_DisableEngineCmd, Basic, NULL);
 
-    UT_GenStub_Execute(CF_CmdEnableDequeue, Basic, NULL);
-}
-
-/*
- * ----------------------------------------------------
- * Generated stub function for CF_CmdEnableEngine()
- * ----------------------------------------------------
- */
-void CF_CmdEnableEngine(CFE_SB_Buffer_t *msg)
-{
-    UT_GenStub_AddParam(CF_CmdEnableEngine, CFE_SB_Buffer_t *, msg);
-
-    UT_GenStub_Execute(CF_CmdEnableEngine, Basic, NULL);
-}
-
-/*
- * ----------------------------------------------------
- * Generated stub function for CF_CmdEnablePolldir()
- * ----------------------------------------------------
- */
-void CF_CmdEnablePolldir(CFE_SB_Buffer_t *msg)
-{
-    UT_GenStub_AddParam(CF_CmdEnablePolldir, CFE_SB_Buffer_t *, msg);
-
-    UT_GenStub_Execute(CF_CmdEnablePolldir, Basic, NULL);
-}
-
-/*
- * ----------------------------------------------------
- * Generated stub function for CF_CmdFreeze()
- * ----------------------------------------------------
- */
-void CF_CmdFreeze(CFE_SB_Buffer_t *msg)
-{
-    UT_GenStub_AddParam(CF_CmdFreeze, CFE_SB_Buffer_t *, msg);
-
-    UT_GenStub_Execute(CF_CmdFreeze, Basic, NULL);
-}
-
-/*
- * ----------------------------------------------------
- * Generated stub function for CF_CmdGetParam()
- * ----------------------------------------------------
- */
-void CF_CmdGetParam(CFE_SB_Buffer_t *msg)
-{
-    UT_GenStub_AddParam(CF_CmdGetParam, CFE_SB_Buffer_t *, msg);
-
-    UT_GenStub_Execute(CF_CmdGetParam, Basic, NULL);
-}
-
-/*
- * ----------------------------------------------------
- * Generated stub function for CF_CmdGetSetParam()
- * ----------------------------------------------------
- */
-void CF_CmdGetSetParam(uint8 is_set, CF_GetSet_ValueID_t param_id, uint32 value, uint8 chan_num)
-{
-    UT_GenStub_AddParam(CF_CmdGetSetParam, uint8, is_set);
-    UT_GenStub_AddParam(CF_CmdGetSetParam, CF_GetSet_ValueID_t, param_id);
-    UT_GenStub_AddParam(CF_CmdGetSetParam, uint32, value);
-    UT_GenStub_AddParam(CF_CmdGetSetParam, uint8, chan_num);
-
-    UT_GenStub_Execute(CF_CmdGetSetParam, Basic, NULL);
-}
-
-/*
- * ----------------------------------------------------
- * Generated stub function for CF_CmdNoop()
- * ----------------------------------------------------
- */
-void CF_CmdNoop(CFE_SB_Buffer_t *msg)
-{
-    UT_GenStub_AddParam(CF_CmdNoop, CFE_SB_Buffer_t *, msg);
-
-    UT_GenStub_Execute(CF_CmdNoop, Basic, NULL);
-}
-
-/*
- * ----------------------------------------------------
- * Generated stub function for CF_CmdPlaybackDir()
- * ----------------------------------------------------
- */
-void CF_CmdPlaybackDir(CFE_SB_Buffer_t *msg)
-{
-    UT_GenStub_AddParam(CF_CmdPlaybackDir, CFE_SB_Buffer_t *, msg);
-
-    UT_GenStub_Execute(CF_CmdPlaybackDir, Basic, NULL);
-}
-
-/*
- * ----------------------------------------------------
- * Generated stub function for CF_CmdPurgeQueue()
- * ----------------------------------------------------
- */
-void CF_CmdPurgeQueue(CFE_SB_Buffer_t *msg)
-{
-    UT_GenStub_AddParam(CF_CmdPurgeQueue, CFE_SB_Buffer_t *, msg);
-
-    UT_GenStub_Execute(CF_CmdPurgeQueue, Basic, NULL);
-}
-
-/*
- * ----------------------------------------------------
- * Generated stub function for CF_CmdReset()
- * ----------------------------------------------------
- */
-void CF_CmdReset(CFE_SB_Buffer_t *msg)
-{
-    UT_GenStub_AddParam(CF_CmdReset, CFE_SB_Buffer_t *, msg);
-
-    UT_GenStub_Execute(CF_CmdReset, Basic, NULL);
-}
-
-/*
- * ----------------------------------------------------
- * Generated stub function for CF_CmdResume()
- * ----------------------------------------------------
- */
-void CF_CmdResume(CFE_SB_Buffer_t *msg)
-{
-    UT_GenStub_AddParam(CF_CmdResume, CFE_SB_Buffer_t *, msg);
-
-    UT_GenStub_Execute(CF_CmdResume, Basic, NULL);
-}
-
-/*
- * ----------------------------------------------------
- * Generated stub function for CF_CmdSetParam()
- * ----------------------------------------------------
- */
-void CF_CmdSetParam(CFE_SB_Buffer_t *msg)
-{
-    UT_GenStub_AddParam(CF_CmdSetParam, CFE_SB_Buffer_t *, msg);
-
-    UT_GenStub_Execute(CF_CmdSetParam, Basic, NULL);
-}
-
-/*
- * ----------------------------------------------------
- * Generated stub function for CF_CmdSuspend()
- * ----------------------------------------------------
- */
-void CF_CmdSuspend(CFE_SB_Buffer_t *msg)
-{
-    UT_GenStub_AddParam(CF_CmdSuspend, CFE_SB_Buffer_t *, msg);
-
-    UT_GenStub_Execute(CF_CmdSuspend, Basic, NULL);
-}
-
-/*
- * ----------------------------------------------------
- * Generated stub function for CF_CmdThaw()
- * ----------------------------------------------------
- */
-void CF_CmdThaw(CFE_SB_Buffer_t *msg)
-{
-    UT_GenStub_AddParam(CF_CmdThaw, CFE_SB_Buffer_t *, msg);
-
-    UT_GenStub_Execute(CF_CmdThaw, Basic, NULL);
-}
-
-/*
- * ----------------------------------------------------
- * Generated stub function for CF_CmdTxFile()
- * ----------------------------------------------------
- */
-void CF_CmdTxFile(CFE_SB_Buffer_t *msg)
-{
-    UT_GenStub_AddParam(CF_CmdTxFile, CFE_SB_Buffer_t *, msg);
-
-    UT_GenStub_Execute(CF_CmdTxFile, Basic, NULL);
-}
-
-/*
- * ----------------------------------------------------
- * Generated stub function for CF_CmdValidateChunkSize()
- * ----------------------------------------------------
- */
-int CF_CmdValidateChunkSize(uint32 val, uint8 chan_num)
-{
-    UT_GenStub_SetupReturnBuffer(CF_CmdValidateChunkSize, int);
-
-    UT_GenStub_AddParam(CF_CmdValidateChunkSize, uint32, val);
-    UT_GenStub_AddParam(CF_CmdValidateChunkSize, uint8, chan_num);
-
-    UT_GenStub_Execute(CF_CmdValidateChunkSize, Basic, NULL);
-
-    return UT_GenStub_GetReturnValue(CF_CmdValidateChunkSize, int);
-}
-
-/*
- * ----------------------------------------------------
- * Generated stub function for CF_CmdValidateMaxOutgoing()
- * ----------------------------------------------------
- */
-int CF_CmdValidateMaxOutgoing(uint32 val, uint8 chan_num)
-{
-    UT_GenStub_SetupReturnBuffer(CF_CmdValidateMaxOutgoing, int);
-
-    UT_GenStub_AddParam(CF_CmdValidateMaxOutgoing, uint32, val);
-    UT_GenStub_AddParam(CF_CmdValidateMaxOutgoing, uint8, chan_num);
-
-    UT_GenStub_Execute(CF_CmdValidateMaxOutgoing, Basic, NULL);
-
-    return UT_GenStub_GetReturnValue(CF_CmdValidateMaxOutgoing, int);
-}
-
-/*
- * ----------------------------------------------------
- * Generated stub function for CF_CmdWriteQueue()
- * ----------------------------------------------------
- */
-void CF_CmdWriteQueue(CFE_SB_Buffer_t *msg)
-{
-    UT_GenStub_AddParam(CF_CmdWriteQueue, CFE_SB_Buffer_t *, msg);
-
-    UT_GenStub_Execute(CF_CmdWriteQueue, Basic, NULL);
+    return UT_GenStub_GetReturnValue(CF_DisableEngineCmd, CFE_Status_t);
 }
 
 /*
@@ -348,18 +137,19 @@ void CF_CmdWriteQueue(CFE_SB_Buffer_t *msg)
  * Generated stub function for CF_DoChanAction()
  * ----------------------------------------------------
  */
-int CF_DoChanAction(CF_UnionArgsCmd_t *cmd, const char *errstr, CF_ChanActionFn_t fn, void *context)
+CF_ChanAction_Status_t
+CF_DoChanAction(const CF_UnionArgs_Payload_t *data, const char *errstr, CF_ChanActionFn_t fn, void *context)
 {
-    UT_GenStub_SetupReturnBuffer(CF_DoChanAction, int);
+    UT_GenStub_SetupReturnBuffer(CF_DoChanAction, CF_ChanAction_Status_t);
 
-    UT_GenStub_AddParam(CF_DoChanAction, CF_UnionArgsCmd_t *, cmd);
+    UT_GenStub_AddParam(CF_DoChanAction, const CF_UnionArgs_Payload_t *, data);
     UT_GenStub_AddParam(CF_DoChanAction, const char *, errstr);
     UT_GenStub_AddParam(CF_DoChanAction, CF_ChanActionFn_t, fn);
     UT_GenStub_AddParam(CF_DoChanAction, void *, context);
 
     UT_GenStub_Execute(CF_DoChanAction, Basic, NULL);
 
-    return UT_GenStub_GetReturnValue(CF_DoChanAction, int);
+    return UT_GenStub_GetReturnValue(CF_DoChanAction, CF_ChanAction_Status_t);
 }
 
 /*
@@ -367,16 +157,16 @@ int CF_DoChanAction(CF_UnionArgsCmd_t *cmd, const char *errstr, CF_ChanActionFn_
  * Generated stub function for CF_DoEnableDisableDequeue()
  * ----------------------------------------------------
  */
-int CF_DoEnableDisableDequeue(uint8 chan_num, const CF_ChanAction_BoolArg_t *context)
+CF_ChanAction_Status_t CF_DoEnableDisableDequeue(uint8 chan_num, void *arg)
 {
-    UT_GenStub_SetupReturnBuffer(CF_DoEnableDisableDequeue, int);
+    UT_GenStub_SetupReturnBuffer(CF_DoEnableDisableDequeue, CF_ChanAction_Status_t);
 
     UT_GenStub_AddParam(CF_DoEnableDisableDequeue, uint8, chan_num);
-    UT_GenStub_AddParam(CF_DoEnableDisableDequeue, const CF_ChanAction_BoolArg_t *, context);
+    UT_GenStub_AddParam(CF_DoEnableDisableDequeue, void *, arg);
 
     UT_GenStub_Execute(CF_DoEnableDisableDequeue, Basic, NULL);
 
-    return UT_GenStub_GetReturnValue(CF_DoEnableDisableDequeue, int);
+    return UT_GenStub_GetReturnValue(CF_DoEnableDisableDequeue, CF_ChanAction_Status_t);
 }
 
 /*
@@ -384,16 +174,16 @@ int CF_DoEnableDisableDequeue(uint8 chan_num, const CF_ChanAction_BoolArg_t *con
  * Generated stub function for CF_DoEnableDisablePolldir()
  * ----------------------------------------------------
  */
-int CF_DoEnableDisablePolldir(uint8 chan_num, const CF_ChanAction_BoolMsgArg_t *context)
+CF_ChanAction_Status_t CF_DoEnableDisablePolldir(uint8 chan_num, void *arg)
 {
-    UT_GenStub_SetupReturnBuffer(CF_DoEnableDisablePolldir, int);
+    UT_GenStub_SetupReturnBuffer(CF_DoEnableDisablePolldir, CF_ChanAction_Status_t);
 
     UT_GenStub_AddParam(CF_DoEnableDisablePolldir, uint8, chan_num);
-    UT_GenStub_AddParam(CF_DoEnableDisablePolldir, const CF_ChanAction_BoolMsgArg_t *, context);
+    UT_GenStub_AddParam(CF_DoEnableDisablePolldir, void *, arg);
 
     UT_GenStub_Execute(CF_DoEnableDisablePolldir, Basic, NULL);
 
-    return UT_GenStub_GetReturnValue(CF_DoEnableDisablePolldir, int);
+    return UT_GenStub_GetReturnValue(CF_DoEnableDisablePolldir, CF_ChanAction_Status_t);
 }
 
 /*
@@ -401,16 +191,16 @@ int CF_DoEnableDisablePolldir(uint8 chan_num, const CF_ChanAction_BoolMsgArg_t *
  * Generated stub function for CF_DoFreezeThaw()
  * ----------------------------------------------------
  */
-int CF_DoFreezeThaw(uint8 chan_num, const CF_ChanAction_BoolArg_t *context)
+CF_ChanAction_Status_t CF_DoFreezeThaw(uint8 chan_num, void *arg)
 {
-    UT_GenStub_SetupReturnBuffer(CF_DoFreezeThaw, int);
+    UT_GenStub_SetupReturnBuffer(CF_DoFreezeThaw, CF_ChanAction_Status_t);
 
     UT_GenStub_AddParam(CF_DoFreezeThaw, uint8, chan_num);
-    UT_GenStub_AddParam(CF_DoFreezeThaw, const CF_ChanAction_BoolArg_t *, context);
+    UT_GenStub_AddParam(CF_DoFreezeThaw, void *, arg);
 
     UT_GenStub_Execute(CF_DoFreezeThaw, Basic, NULL);
 
-    return UT_GenStub_GetReturnValue(CF_DoFreezeThaw, int);
+    return UT_GenStub_GetReturnValue(CF_DoFreezeThaw, CF_ChanAction_Status_t);
 }
 
 /*
@@ -418,16 +208,16 @@ int CF_DoFreezeThaw(uint8 chan_num, const CF_ChanAction_BoolArg_t *context)
  * Generated stub function for CF_DoPurgeQueue()
  * ----------------------------------------------------
  */
-int CF_DoPurgeQueue(uint8 chan_num, CF_UnionArgsCmd_t *cmd)
+CF_ChanAction_Status_t CF_DoPurgeQueue(uint8 chan_num, void *arg)
 {
-    UT_GenStub_SetupReturnBuffer(CF_DoPurgeQueue, int);
+    UT_GenStub_SetupReturnBuffer(CF_DoPurgeQueue, CF_ChanAction_Status_t);
 
     UT_GenStub_AddParam(CF_DoPurgeQueue, uint8, chan_num);
-    UT_GenStub_AddParam(CF_DoPurgeQueue, CF_UnionArgsCmd_t *, cmd);
+    UT_GenStub_AddParam(CF_DoPurgeQueue, void *, arg);
 
     UT_GenStub_Execute(CF_DoPurgeQueue, Basic, NULL);
 
-    return UT_GenStub_GetReturnValue(CF_DoPurgeQueue, int);
+    return UT_GenStub_GetReturnValue(CF_DoPurgeQueue, CF_ChanAction_Status_t);
 }
 
 /*
@@ -435,9 +225,9 @@ int CF_DoPurgeQueue(uint8 chan_num, CF_UnionArgsCmd_t *cmd)
  * Generated stub function for CF_DoSuspRes()
  * ----------------------------------------------------
  */
-void CF_DoSuspRes(CF_TransactionCmd_t *cmd, uint8 action)
+void CF_DoSuspRes(const CF_Transaction_Payload_t *payload, uint8 action)
 {
-    UT_GenStub_AddParam(CF_DoSuspRes, CF_TransactionCmd_t *, cmd);
+    UT_GenStub_AddParam(CF_DoSuspRes, const CF_Transaction_Payload_t *, payload);
     UT_GenStub_AddParam(CF_DoSuspRes, uint8, action);
 
     UT_GenStub_Execute(CF_DoSuspRes, Basic, NULL);
@@ -448,12 +238,60 @@ void CF_DoSuspRes(CF_TransactionCmd_t *cmd, uint8 action)
  * Generated stub function for CF_DoSuspRes_Txn()
  * ----------------------------------------------------
  */
-void CF_DoSuspRes_Txn(CF_Transaction_t *t, CF_ChanAction_SuspResArg_t *context)
+void CF_DoSuspRes_Txn(CF_Transaction_t *txn, CF_ChanAction_SuspResArg_t *context)
 {
-    UT_GenStub_AddParam(CF_DoSuspRes_Txn, CF_Transaction_t *, t);
+    UT_GenStub_AddParam(CF_DoSuspRes_Txn, CF_Transaction_t *, txn);
     UT_GenStub_AddParam(CF_DoSuspRes_Txn, CF_ChanAction_SuspResArg_t *, context);
 
     UT_GenStub_Execute(CF_DoSuspRes_Txn, Basic, NULL);
+}
+
+/*
+ * ----------------------------------------------------
+ * Generated stub function for CF_EnableDequeueCmd()
+ * ----------------------------------------------------
+ */
+CFE_Status_t CF_EnableDequeueCmd(const CF_EnableDequeueCmd_t *msg)
+{
+    UT_GenStub_SetupReturnBuffer(CF_EnableDequeueCmd, CFE_Status_t);
+
+    UT_GenStub_AddParam(CF_EnableDequeueCmd, const CF_EnableDequeueCmd_t *, msg);
+
+    UT_GenStub_Execute(CF_EnableDequeueCmd, Basic, NULL);
+
+    return UT_GenStub_GetReturnValue(CF_EnableDequeueCmd, CFE_Status_t);
+}
+
+/*
+ * ----------------------------------------------------
+ * Generated stub function for CF_EnableDirPollingCmd()
+ * ----------------------------------------------------
+ */
+CFE_Status_t CF_EnableDirPollingCmd(const CF_EnableDirPollingCmd_t *msg)
+{
+    UT_GenStub_SetupReturnBuffer(CF_EnableDirPollingCmd, CFE_Status_t);
+
+    UT_GenStub_AddParam(CF_EnableDirPollingCmd, const CF_EnableDirPollingCmd_t *, msg);
+
+    UT_GenStub_Execute(CF_EnableDirPollingCmd, Basic, NULL);
+
+    return UT_GenStub_GetReturnValue(CF_EnableDirPollingCmd, CFE_Status_t);
+}
+
+/*
+ * ----------------------------------------------------
+ * Generated stub function for CF_EnableEngineCmd()
+ * ----------------------------------------------------
+ */
+CFE_Status_t CF_EnableEngineCmd(const CF_EnableEngineCmd_t *msg)
+{
+    UT_GenStub_SetupReturnBuffer(CF_EnableEngineCmd, CFE_Status_t);
+
+    UT_GenStub_AddParam(CF_EnableEngineCmd, const CF_EnableEngineCmd_t *, msg);
+
+    UT_GenStub_Execute(CF_EnableEngineCmd, Basic, NULL);
+
+    return UT_GenStub_GetReturnValue(CF_EnableEngineCmd, CFE_Status_t);
 }
 
 /*
@@ -475,14 +313,81 @@ CF_Transaction_t *CF_FindTransactionBySequenceNumberAllChannels(CF_TransactionSe
 
 /*
  * ----------------------------------------------------
- * Generated stub function for CF_ProcessGroundCommand()
+ * Generated stub function for CF_FreezeCmd()
  * ----------------------------------------------------
  */
-void CF_ProcessGroundCommand(CFE_SB_Buffer_t *msg)
+CFE_Status_t CF_FreezeCmd(const CF_FreezeCmd_t *msg)
 {
-    UT_GenStub_AddParam(CF_ProcessGroundCommand, CFE_SB_Buffer_t *, msg);
+    UT_GenStub_SetupReturnBuffer(CF_FreezeCmd, CFE_Status_t);
 
-    UT_GenStub_Execute(CF_ProcessGroundCommand, Basic, UT_DefaultHandler_CF_ProcessGroundCommand);
+    UT_GenStub_AddParam(CF_FreezeCmd, const CF_FreezeCmd_t *, msg);
+
+    UT_GenStub_Execute(CF_FreezeCmd, Basic, NULL);
+
+    return UT_GenStub_GetReturnValue(CF_FreezeCmd, CFE_Status_t);
+}
+
+/*
+ * ----------------------------------------------------
+ * Generated stub function for CF_GetParamCmd()
+ * ----------------------------------------------------
+ */
+CFE_Status_t CF_GetParamCmd(const CF_GetParamCmd_t *msg)
+{
+    UT_GenStub_SetupReturnBuffer(CF_GetParamCmd, CFE_Status_t);
+
+    UT_GenStub_AddParam(CF_GetParamCmd, const CF_GetParamCmd_t *, msg);
+
+    UT_GenStub_Execute(CF_GetParamCmd, Basic, NULL);
+
+    return UT_GenStub_GetReturnValue(CF_GetParamCmd, CFE_Status_t);
+}
+
+/*
+ * ----------------------------------------------------
+ * Generated stub function for CF_GetSetParamCmd()
+ * ----------------------------------------------------
+ */
+void CF_GetSetParamCmd(bool is_set, CF_GetSet_ValueID_t param_id, uint32 value, uint8 chan_num)
+{
+    UT_GenStub_AddParam(CF_GetSetParamCmd, bool, is_set);
+    UT_GenStub_AddParam(CF_GetSetParamCmd, CF_GetSet_ValueID_t, param_id);
+    UT_GenStub_AddParam(CF_GetSetParamCmd, uint32, value);
+    UT_GenStub_AddParam(CF_GetSetParamCmd, uint8, chan_num);
+
+    UT_GenStub_Execute(CF_GetSetParamCmd, Basic, NULL);
+}
+
+/*
+ * ----------------------------------------------------
+ * Generated stub function for CF_NoopCmd()
+ * ----------------------------------------------------
+ */
+CFE_Status_t CF_NoopCmd(const CF_NoopCmd_t *msg)
+{
+    UT_GenStub_SetupReturnBuffer(CF_NoopCmd, CFE_Status_t);
+
+    UT_GenStub_AddParam(CF_NoopCmd, const CF_NoopCmd_t *, msg);
+
+    UT_GenStub_Execute(CF_NoopCmd, Basic, NULL);
+
+    return UT_GenStub_GetReturnValue(CF_NoopCmd, CFE_Status_t);
+}
+
+/*
+ * ----------------------------------------------------
+ * Generated stub function for CF_PlaybackDirCmd()
+ * ----------------------------------------------------
+ */
+CFE_Status_t CF_PlaybackDirCmd(const CF_PlaybackDirCmd_t *msg)
+{
+    UT_GenStub_SetupReturnBuffer(CF_PlaybackDirCmd, CFE_Status_t);
+
+    UT_GenStub_AddParam(CF_PlaybackDirCmd, const CF_PlaybackDirCmd_t *, msg);
+
+    UT_GenStub_Execute(CF_PlaybackDirCmd, Basic, NULL);
+
+    return UT_GenStub_GetReturnValue(CF_PlaybackDirCmd, CFE_Status_t);
 }
 
 /*
@@ -490,16 +395,32 @@ void CF_ProcessGroundCommand(CFE_SB_Buffer_t *msg)
  * Generated stub function for CF_PurgeHistory()
  * ----------------------------------------------------
  */
-int CF_PurgeHistory(CF_CListNode_t *n, CF_Channel_t *c)
+CF_CListTraverse_Status_t CF_PurgeHistory(CF_CListNode_t *node, void *arg)
 {
-    UT_GenStub_SetupReturnBuffer(CF_PurgeHistory, int);
+    UT_GenStub_SetupReturnBuffer(CF_PurgeHistory, CF_CListTraverse_Status_t);
 
-    UT_GenStub_AddParam(CF_PurgeHistory, CF_CListNode_t *, n);
-    UT_GenStub_AddParam(CF_PurgeHistory, CF_Channel_t *, c);
+    UT_GenStub_AddParam(CF_PurgeHistory, CF_CListNode_t *, node);
+    UT_GenStub_AddParam(CF_PurgeHistory, void *, arg);
 
     UT_GenStub_Execute(CF_PurgeHistory, Basic, NULL);
 
-    return UT_GenStub_GetReturnValue(CF_PurgeHistory, int);
+    return UT_GenStub_GetReturnValue(CF_PurgeHistory, CF_CListTraverse_Status_t);
+}
+
+/*
+ * ----------------------------------------------------
+ * Generated stub function for CF_PurgeQueueCmd()
+ * ----------------------------------------------------
+ */
+CFE_Status_t CF_PurgeQueueCmd(const CF_PurgeQueueCmd_t *msg)
+{
+    UT_GenStub_SetupReturnBuffer(CF_PurgeQueueCmd, CFE_Status_t);
+
+    UT_GenStub_AddParam(CF_PurgeQueueCmd, const CF_PurgeQueueCmd_t *, msg);
+
+    UT_GenStub_Execute(CF_PurgeQueueCmd, Basic, NULL);
+
+    return UT_GenStub_GetReturnValue(CF_PurgeQueueCmd, CFE_Status_t);
 }
 
 /*
@@ -507,16 +428,112 @@ int CF_PurgeHistory(CF_CListNode_t *n, CF_Channel_t *c)
  * Generated stub function for CF_PurgeTransaction()
  * ----------------------------------------------------
  */
-int CF_PurgeTransaction(CF_CListNode_t *n, void *ignored)
+CF_CListTraverse_Status_t CF_PurgeTransaction(CF_CListNode_t *node, void *ignored)
 {
-    UT_GenStub_SetupReturnBuffer(CF_PurgeTransaction, int);
+    UT_GenStub_SetupReturnBuffer(CF_PurgeTransaction, CF_CListTraverse_Status_t);
 
-    UT_GenStub_AddParam(CF_PurgeTransaction, CF_CListNode_t *, n);
+    UT_GenStub_AddParam(CF_PurgeTransaction, CF_CListNode_t *, node);
     UT_GenStub_AddParam(CF_PurgeTransaction, void *, ignored);
 
     UT_GenStub_Execute(CF_PurgeTransaction, Basic, NULL);
 
-    return UT_GenStub_GetReturnValue(CF_PurgeTransaction, int);
+    return UT_GenStub_GetReturnValue(CF_PurgeTransaction, CF_CListTraverse_Status_t);
+}
+
+/*
+ * ----------------------------------------------------
+ * Generated stub function for CF_ResetCountersCmd()
+ * ----------------------------------------------------
+ */
+CFE_Status_t CF_ResetCountersCmd(const CF_ResetCountersCmd_t *msg)
+{
+    UT_GenStub_SetupReturnBuffer(CF_ResetCountersCmd, CFE_Status_t);
+
+    UT_GenStub_AddParam(CF_ResetCountersCmd, const CF_ResetCountersCmd_t *, msg);
+
+    UT_GenStub_Execute(CF_ResetCountersCmd, Basic, NULL);
+
+    return UT_GenStub_GetReturnValue(CF_ResetCountersCmd, CFE_Status_t);
+}
+
+/*
+ * ----------------------------------------------------
+ * Generated stub function for CF_ResumeCmd()
+ * ----------------------------------------------------
+ */
+CFE_Status_t CF_ResumeCmd(const CF_ResumeCmd_t *msg)
+{
+    UT_GenStub_SetupReturnBuffer(CF_ResumeCmd, CFE_Status_t);
+
+    UT_GenStub_AddParam(CF_ResumeCmd, const CF_ResumeCmd_t *, msg);
+
+    UT_GenStub_Execute(CF_ResumeCmd, Basic, NULL);
+
+    return UT_GenStub_GetReturnValue(CF_ResumeCmd, CFE_Status_t);
+}
+
+/*
+ * ----------------------------------------------------
+ * Generated stub function for CF_SendHkCmd()
+ * ----------------------------------------------------
+ */
+CFE_Status_t CF_SendHkCmd(const CF_SendHkCmd_t *msg)
+{
+    UT_GenStub_SetupReturnBuffer(CF_SendHkCmd, CFE_Status_t);
+
+    UT_GenStub_AddParam(CF_SendHkCmd, const CF_SendHkCmd_t *, msg);
+
+    UT_GenStub_Execute(CF_SendHkCmd, Basic, NULL);
+
+    return UT_GenStub_GetReturnValue(CF_SendHkCmd, CFE_Status_t);
+}
+
+/*
+ * ----------------------------------------------------
+ * Generated stub function for CF_SetParamCmd()
+ * ----------------------------------------------------
+ */
+CFE_Status_t CF_SetParamCmd(const CF_SetParamCmd_t *msg)
+{
+    UT_GenStub_SetupReturnBuffer(CF_SetParamCmd, CFE_Status_t);
+
+    UT_GenStub_AddParam(CF_SetParamCmd, const CF_SetParamCmd_t *, msg);
+
+    UT_GenStub_Execute(CF_SetParamCmd, Basic, NULL);
+
+    return UT_GenStub_GetReturnValue(CF_SetParamCmd, CFE_Status_t);
+}
+
+/*
+ * ----------------------------------------------------
+ * Generated stub function for CF_SuspendCmd()
+ * ----------------------------------------------------
+ */
+CFE_Status_t CF_SuspendCmd(const CF_SuspendCmd_t *msg)
+{
+    UT_GenStub_SetupReturnBuffer(CF_SuspendCmd, CFE_Status_t);
+
+    UT_GenStub_AddParam(CF_SuspendCmd, const CF_SuspendCmd_t *, msg);
+
+    UT_GenStub_Execute(CF_SuspendCmd, Basic, NULL);
+
+    return UT_GenStub_GetReturnValue(CF_SuspendCmd, CFE_Status_t);
+}
+
+/*
+ * ----------------------------------------------------
+ * Generated stub function for CF_ThawCmd()
+ * ----------------------------------------------------
+ */
+CFE_Status_t CF_ThawCmd(const CF_ThawCmd_t *msg)
+{
+    UT_GenStub_SetupReturnBuffer(CF_ThawCmd, CFE_Status_t);
+
+    UT_GenStub_AddParam(CF_ThawCmd, const CF_ThawCmd_t *, msg);
+
+    UT_GenStub_Execute(CF_ThawCmd, Basic, NULL);
+
+    return UT_GenStub_GetReturnValue(CF_ThawCmd, CFE_Status_t);
 }
 
 /*
@@ -524,16 +541,101 @@ int CF_PurgeTransaction(CF_CListNode_t *n, void *ignored)
  * Generated stub function for CF_TsnChanAction()
  * ----------------------------------------------------
  */
-int CF_TsnChanAction(CF_TransactionCmd_t *cmd, const char *cmdstr, CF_TsnChanAction_fn_t fn, void *context)
+int32 CF_TsnChanAction(const CF_Transaction_Payload_t *data,
+                       const char                     *cmdstr,
+                       CF_TsnChanAction_fn_t           fn,
+                       void                           *context)
 {
-    UT_GenStub_SetupReturnBuffer(CF_TsnChanAction, int);
+    UT_GenStub_SetupReturnBuffer(CF_TsnChanAction, int32);
 
-    UT_GenStub_AddParam(CF_TsnChanAction, CF_TransactionCmd_t *, cmd);
+    UT_GenStub_AddParam(CF_TsnChanAction, const CF_Transaction_Payload_t *, data);
     UT_GenStub_AddParam(CF_TsnChanAction, const char *, cmdstr);
     UT_GenStub_AddParam(CF_TsnChanAction, CF_TsnChanAction_fn_t, fn);
     UT_GenStub_AddParam(CF_TsnChanAction, void *, context);
 
     UT_GenStub_Execute(CF_TsnChanAction, Basic, NULL);
 
-    return UT_GenStub_GetReturnValue(CF_TsnChanAction, int);
+    return UT_GenStub_GetReturnValue(CF_TsnChanAction, int32);
+}
+
+/*
+ * ----------------------------------------------------
+ * Generated stub function for CF_TxFileCmd()
+ * ----------------------------------------------------
+ */
+CFE_Status_t CF_TxFileCmd(const CF_TxFileCmd_t *msg)
+{
+    UT_GenStub_SetupReturnBuffer(CF_TxFileCmd, CFE_Status_t);
+
+    UT_GenStub_AddParam(CF_TxFileCmd, const CF_TxFileCmd_t *, msg);
+
+    UT_GenStub_Execute(CF_TxFileCmd, Basic, NULL);
+
+    return UT_GenStub_GetReturnValue(CF_TxFileCmd, CFE_Status_t);
+}
+
+/*
+ * ----------------------------------------------------
+ * Generated stub function for CF_ValidateChunkSizeCmd()
+ * ----------------------------------------------------
+ */
+CF_ChanAction_Status_t CF_ValidateChunkSizeCmd(CF_ChunkSize_t val, uint8 chan_num)
+{
+    UT_GenStub_SetupReturnBuffer(CF_ValidateChunkSizeCmd, CF_ChanAction_Status_t);
+
+    UT_GenStub_AddParam(CF_ValidateChunkSizeCmd, CF_ChunkSize_t, val);
+    UT_GenStub_AddParam(CF_ValidateChunkSizeCmd, uint8, chan_num);
+
+    UT_GenStub_Execute(CF_ValidateChunkSizeCmd, Basic, NULL);
+
+    return UT_GenStub_GetReturnValue(CF_ValidateChunkSizeCmd, CF_ChanAction_Status_t);
+}
+
+/*
+ * ----------------------------------------------------
+ * Generated stub function for CF_ValidateMaxOutgoingCmd()
+ * ----------------------------------------------------
+ */
+CF_ChanAction_Status_t CF_ValidateMaxOutgoingCmd(uint32 val, uint8 chan_num)
+{
+    UT_GenStub_SetupReturnBuffer(CF_ValidateMaxOutgoingCmd, CF_ChanAction_Status_t);
+
+    UT_GenStub_AddParam(CF_ValidateMaxOutgoingCmd, uint32, val);
+    UT_GenStub_AddParam(CF_ValidateMaxOutgoingCmd, uint8, chan_num);
+
+    UT_GenStub_Execute(CF_ValidateMaxOutgoingCmd, Basic, NULL);
+
+    return UT_GenStub_GetReturnValue(CF_ValidateMaxOutgoingCmd, CF_ChanAction_Status_t);
+}
+
+/*
+ * ----------------------------------------------------
+ * Generated stub function for CF_WakeupCmd()
+ * ----------------------------------------------------
+ */
+CFE_Status_t CF_WakeupCmd(const CF_WakeupCmd_t *msg)
+{
+    UT_GenStub_SetupReturnBuffer(CF_WakeupCmd, CFE_Status_t);
+
+    UT_GenStub_AddParam(CF_WakeupCmd, const CF_WakeupCmd_t *, msg);
+
+    UT_GenStub_Execute(CF_WakeupCmd, Basic, NULL);
+
+    return UT_GenStub_GetReturnValue(CF_WakeupCmd, CFE_Status_t);
+}
+
+/*
+ * ----------------------------------------------------
+ * Generated stub function for CF_WriteQueueCmd()
+ * ----------------------------------------------------
+ */
+CFE_Status_t CF_WriteQueueCmd(const CF_WriteQueueCmd_t *msg)
+{
+    UT_GenStub_SetupReturnBuffer(CF_WriteQueueCmd, CFE_Status_t);
+
+    UT_GenStub_AddParam(CF_WriteQueueCmd, const CF_WriteQueueCmd_t *, msg);
+
+    UT_GenStub_Execute(CF_WriteQueueCmd, Basic, NULL);
+
+    return UT_GenStub_GetReturnValue(CF_WriteQueueCmd, CFE_Status_t);
 }

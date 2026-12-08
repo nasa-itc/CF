@@ -66,7 +66,8 @@ void CF_Chunks_EraseChunk(CF_ChunkList_t *chunks, CF_ChunkIdx_t erase_index)
     CF_Assert(erase_index < chunks->count);
 
     /* to erase, move memory over the old one */
-    memmove(&chunks->chunks[erase_index], &chunks->chunks[erase_index + 1],
+    memmove(&chunks->chunks[erase_index],
+            &chunks->chunks[erase_index + 1],
             sizeof(*chunks->chunks) * (chunks->count - 1 - erase_index));
     --chunks->count;
 }
@@ -84,7 +85,8 @@ void CF_Chunks_InsertChunk(CF_ChunkList_t *chunks, CF_ChunkIdx_t index_before, c
 
     if (chunks->count && (index_before != chunks->count))
     {
-        memmove(&chunks->chunks[index_before + 1], &chunks->chunks[index_before],
+        memmove(&chunks->chunks[index_before + 1],
+                &chunks->chunks[index_before],
                 sizeof(*chunk) * (chunks->count - index_before));
     }
     memcpy(&chunks->chunks[index_before], chunk, sizeof(*chunk));
@@ -107,12 +109,12 @@ CF_ChunkIdx_t CF_Chunks_FindInsertPosition(CF_ChunkList_t *chunks, const CF_Chun
 
     while (count > 0)
     {
-        i    = first;
-        step = count / 2;
-        i += step;
+        i     = first;
+        step  = count / 2;
+        i    += step;
         if (chunks->chunks[i].offset < chunk->offset)
         {
-            first = i + 1;
+            first  = i + 1;
             count -= step + 1;
         }
         else
@@ -132,7 +134,7 @@ CF_ChunkIdx_t CF_Chunks_FindInsertPosition(CF_ChunkList_t *chunks, const CF_Chun
  *-----------------------------------------------------------------*/
 int CF_Chunks_CombinePrevious(CF_ChunkList_t *chunks, CF_ChunkIdx_t i, const CF_Chunk_t *chunk)
 {
-    CF_Chunk_t *     prev;
+    CF_Chunk_t      *prev;
     CF_ChunkOffset_t prev_end;
     CF_ChunkOffset_t chunk_end;
     int              ret = 0;
@@ -167,10 +169,10 @@ int CF_Chunks_CombinePrevious(CF_ChunkList_t *chunks, CF_ChunkIdx_t i, const CF_
  * See description in cf_chunk.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-int CF_Chunks_CombineNext(CF_ChunkList_t *chunks, CF_ChunkIdx_t i, const CF_Chunk_t *chunk)
+CFE_Status_t CF_Chunks_CombineNext(CF_ChunkList_t *chunks, CF_ChunkIdx_t i, const CF_Chunk_t *chunk)
 {
     CF_ChunkIdx_t    combined_i = i;
-    int              ret        = 0;
+    CFE_Status_t     ret        = 0;
     CF_ChunkOffset_t chunk_end  = chunk->offset + chunk->size;
 
     /* Assert no rollover, only possible as a bug */
@@ -235,10 +237,14 @@ CF_ChunkIdx_t CF_Chunks_FindSmallestSize(const CF_ChunkList_t *chunks)
  *-----------------------------------------------------------------*/
 void CF_Chunks_Insert(CF_ChunkList_t *chunks, CF_ChunkIdx_t i, const CF_Chunk_t *chunk)
 {
-    int n = CF_Chunks_CombineNext(chunks, i, chunk);
+    CF_ChunkIdx_t smallest_i;
+    CF_Chunk_t   *smallest_c;
+    int           n = CF_Chunks_CombineNext(chunks, i, chunk);
+    int           combined;
+
     if (n)
     {
-        int combined = CF_Chunks_CombinePrevious(chunks, i, &chunks->chunks[i]);
+        combined = CF_Chunks_CombinePrevious(chunks, i, &chunks->chunks[i]);
         if (combined)
         {
             CF_Chunks_EraseChunk(chunks, i);
@@ -246,7 +252,7 @@ void CF_Chunks_Insert(CF_ChunkList_t *chunks, CF_ChunkIdx_t i, const CF_Chunk_t 
     }
     else
     {
-        int combined = CF_Chunks_CombinePrevious(chunks, i, chunk);
+        combined = CF_Chunks_CombinePrevious(chunks, i, chunk);
         if (!combined)
         {
             if (chunks->count < chunks->max_chunks)
@@ -255,8 +261,8 @@ void CF_Chunks_Insert(CF_ChunkList_t *chunks, CF_ChunkIdx_t i, const CF_Chunk_t 
             }
             else
             {
-                CF_ChunkIdx_t smallest_i = CF_Chunks_FindSmallestSize(chunks);
-                CF_Chunk_t *  smallest_c = &chunks->chunks[smallest_i];
+                smallest_i = CF_Chunks_FindSmallestSize(chunks);
+                smallest_c = &chunks->chunks[smallest_i];
                 if (smallest_c->size < chunk->size)
                 {
                     CF_Chunks_EraseChunk(chunks, smallest_i);
@@ -275,7 +281,7 @@ void CF_Chunks_Insert(CF_ChunkList_t *chunks, CF_ChunkIdx_t i, const CF_Chunk_t 
  *-----------------------------------------------------------------*/
 void CF_ChunkListAdd(CF_ChunkList_t *chunks, CF_ChunkOffset_t offset, CF_ChunkSize_t size)
 {
-    const CF_Chunk_t    chunk = {offset, size};
+    const CF_Chunk_t    chunk = { offset, size };
     const CF_ChunkIdx_t i     = CF_Chunks_FindInsertPosition(chunks, &chunk);
 
     /* PTFO: files won't be so big we need to gracefully handle overflow,
@@ -294,21 +300,21 @@ void CF_ChunkListAdd(CF_ChunkList_t *chunks, CF_ChunkOffset_t offset, CF_ChunkSi
  *-----------------------------------------------------------------*/
 void CF_ChunkList_RemoveFromFirst(CF_ChunkList_t *chunks, CF_ChunkSize_t size)
 {
-    CF_Chunk_t *c = &chunks->chunks[0]; /* front is always 0 */
+    CF_Chunk_t *chunk = &chunks->chunks[0]; /* front is always 0 */
 
-    if (size > c->size)
+    if (size > chunk->size)
     {
-        size = c->size;
+        size = chunk->size;
     }
-    c->size -= size;
+    chunk->size -= size;
 
-    if (!c->size)
+    if (!chunk->size)
     {
         CF_Chunks_EraseChunk(chunks, 0);
     }
     else
     {
-        c->offset += size;
+        chunk->offset += size;
     }
 }
 
@@ -355,26 +361,34 @@ void CF_ChunkListReset(CF_ChunkList_t *chunks)
  * See description in cf_chunk.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-uint32 CF_ChunkList_ComputeGaps(const CF_ChunkList_t *chunks, CF_ChunkIdx_t max_gaps, CF_ChunkSize_t total,
-                                CF_ChunkOffset_t start, CF_ChunkList_ComputeGapFn_t compute_gap_fn, void *opaque)
+uint32 CF_ChunkList_ComputeGaps(const CF_ChunkList_t       *chunks,
+                                CF_ChunkIdx_t               max_gaps,
+                                CF_ChunkSize_t              total,
+                                CF_ChunkOffset_t            start,
+                                CF_ChunkList_ComputeGapFn_t compute_gap_fn,
+                                void                       *opaque)
 {
     uint32           ret = 0;
     CF_ChunkIdx_t    i   = 0;
     CF_ChunkOffset_t next_off;
     CF_ChunkOffset_t gap_start;
-    CF_Chunk_t       c;
+    CF_Chunk_t       chunk;
 
-    CF_Assert(total); /* does it make sense to have a 0 byte file? */
-    CF_Assert(start < total);
+    CF_Assert(start <= total);
 
-    /* simple case: there is no chunk data, which means there is a single gap of the entire size */
-    if (!chunks->count)
+    if (start == total)
     {
-        c.offset = 0;
-        c.size   = total;
+        /* simple case: there cannot be a gap (this includes e.g. 0 byte file) */
+        ret = 0;
+    }
+    else if (!chunks->count)
+    {
+        /* simple case: there is no chunk data, which means there is a single gap of the entire size */
+        chunk.offset = 0;
+        chunk.size   = total;
         if (compute_gap_fn)
         {
-            compute_gap_fn(chunks, &c, opaque);
+            compute_gap_fn(chunks, &chunk, opaque);
         }
         ret = 1;
     }
@@ -383,11 +397,11 @@ uint32 CF_ChunkList_ComputeGaps(const CF_ChunkList_t *chunks, CF_ChunkIdx_t max_
         /* Handle initial gap if needed */
         if (start < chunks->chunks[0].offset)
         {
-            c.offset = start;
-            c.size   = chunks->chunks[0].offset - start;
+            chunk.offset = start;
+            chunk.size   = chunks->chunks[0].offset - start;
             if (compute_gap_fn)
             {
-                compute_gap_fn(chunks, &c, opaque);
+                compute_gap_fn(chunks, &chunk, opaque);
             }
             ret = 1;
         }
@@ -397,8 +411,8 @@ uint32 CF_ChunkList_ComputeGaps(const CF_ChunkList_t *chunks, CF_ChunkIdx_t max_
             next_off  = (i == (chunks->count - 1)) ? total : chunks->chunks[i + 1].offset;
             gap_start = (chunks->chunks[i].offset + chunks->chunks[i].size);
 
-            c.offset = (gap_start > start) ? gap_start : start;
-            c.size   = (next_off - c.offset);
+            chunk.offset = (gap_start > start) ? gap_start : start;
+            chunk.size   = (next_off - chunk.offset);
 
             if (gap_start >= total)
             {
@@ -409,7 +423,7 @@ uint32 CF_ChunkList_ComputeGaps(const CF_ChunkList_t *chunks, CF_ChunkIdx_t max_
                 /* Only report if gap finishes after start */
                 if (compute_gap_fn)
                 {
-                    compute_gap_fn(chunks, &c, opaque);
+                    compute_gap_fn(chunks, &chunk, opaque);
                 }
                 ++ret;
             }

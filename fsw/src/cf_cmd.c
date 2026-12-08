@@ -28,10 +28,11 @@
 
 #include "cf_app.h"
 #include "cf_verify.h"
-#include "cf_events.h"
+#include "cf_eventids.h"
 #include "cf_perfids.h"
 #include "cf_utils.h"
 #include "cf_version.h"
+#include "cf_platform_cfg.h"
 
 #include "cf_cfdp.h"
 #include "cf_cmd.h"
@@ -44,11 +45,19 @@
  * See description in cf_cmd.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-void CF_CmdNoop(CFE_SB_Buffer_t *msg)
+CFE_Status_t CF_NoopCmd(const CF_NoopCmd_t *msg)
 {
-    CFE_EVS_SendEvent(CF_EID_INF_CMD_NOOP, CFE_EVS_EventType_INFORMATION, "CF: No-Op received, Version %d.%d.%d.%d",
-                      CF_MAJOR_VERSION, CF_MINOR_VERSION, CF_REVISION, CF_MISSION_REV);
-    ++CF_AppData.hk.counters.cmd;
+    CFE_EVS_SendEvent(CF_NOOP_INF_EID,
+                      CFE_EVS_EventType_INFORMATION,
+                      "CF: No-Op received, Version %d.%d.%d.%d",
+                      CF_MAJOR_VERSION,
+                      CF_MINOR_VERSION,
+                      CF_REVISION,
+                      CF_MISSION_REV);
+
+    ++CF_AppData.hk.Payload.counters.cmd;
+
+    return CFE_SUCCESS;
 }
 
 /*----------------------------------------------------------------
@@ -57,32 +66,36 @@ void CF_CmdNoop(CFE_SB_Buffer_t *msg)
  * See description in cf_cmd.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-void CF_CmdReset(CFE_SB_Buffer_t *msg)
+CFE_Status_t CF_ResetCountersCmd(const CF_ResetCountersCmd_t *msg)
 {
-    CF_UnionArgsCmd_t *cmd      = (CF_UnionArgsCmd_t *)msg;
-    static const char *names[5] = {"all", "cmd", "fault", "up", "down"};
+    const CF_UnionArgs_Payload_t *data     = &msg->Payload;
+    static const char            *names[5] = { "all", "cmd", "fault", "up", "down" };
     /* 0=all, 1=cmd, 2=fault 3=up 4=down */
-    uint8 param = cmd->data.byte[0];
-    int   i;
-    int   acc = 1;
+    uint8                         param    = data->byte[0];
+    int                           i;
+    bool                          acc = true;
 
     if (param > 4)
     {
-        CFE_EVS_SendEvent(CF_EID_ERR_CMD_RESET_INVALID, CFE_EVS_EventType_ERROR,
-                          "CF: Received RESET COUNTERS command with invalid parameter %d", param);
-        ++CF_AppData.hk.counters.err;
+        CFE_EVS_SendEvent(CF_CMD_RESET_INVALID_ERR_EID,
+                          CFE_EVS_EventType_ERROR,
+                          "CF: Received RESET COUNTERS command with invalid parameter %d",
+                          param);
+        ++CF_AppData.hk.Payload.counters.err;
     }
     else
     {
-        CFE_EVS_SendEvent(CF_EID_INF_CMD_RESET, CFE_EVS_EventType_INFORMATION,
-                          "CF: Received RESET COUNTERS command: %s", names[param]);
+        CFE_EVS_SendEvent(CF_RESET_INF_EID,
+                          CFE_EVS_EventType_INFORMATION,
+                          "CF: Received RESET COUNTERS command: %s",
+                          names[param]);
 
         /* if the param is CF_Reset_command, or all counters */
         if ((param == CF_Reset_all) || (param == CF_Reset_command))
         {
             /* command counters */
-            memset(&CF_AppData.hk.counters, 0, sizeof(CF_AppData.hk.counters));
-            acc = 0; /* don't increment accept counter on command counter reset */
+            memset(&CF_AppData.hk.Payload.counters, 0, sizeof(CF_AppData.hk.Payload.counters));
+            acc = false; /* don't increment accept counter on command counter reset */
         }
 
         /* if the param is CF_Reset_fault, or all counters */
@@ -90,8 +103,9 @@ void CF_CmdReset(CFE_SB_Buffer_t *msg)
         {
             /* fault counters */
             for (i = 0; i < CF_NUM_CHANNELS; ++i)
-                memset(&CF_AppData.hk.channel_hk[i].counters.fault, 0,
-                       sizeof(CF_AppData.hk.channel_hk[i].counters.fault));
+                memset(&CF_AppData.hk.Payload.channel_hk[i].counters.fault,
+                       0,
+                       sizeof(CF_AppData.hk.Payload.channel_hk[i].counters.fault));
         }
 
         /* if the param is CF_Reset_up, or all counters */
@@ -99,8 +113,9 @@ void CF_CmdReset(CFE_SB_Buffer_t *msg)
         {
             /* up counters */
             for (i = 0; i < CF_NUM_CHANNELS; ++i)
-                memset(&CF_AppData.hk.channel_hk[i].counters.recv, 0,
-                       sizeof(CF_AppData.hk.channel_hk[i].counters.recv));
+                memset(&CF_AppData.hk.Payload.channel_hk[i].counters.recv,
+                       0,
+                       sizeof(CF_AppData.hk.Payload.channel_hk[i].counters.recv));
         }
 
         /* if the param is CF_Reset_down, or all counters */
@@ -108,15 +123,18 @@ void CF_CmdReset(CFE_SB_Buffer_t *msg)
         {
             /* down counters */
             for (i = 0; i < CF_NUM_CHANNELS; ++i)
-                memset(&CF_AppData.hk.channel_hk[i].counters.sent, 0,
-                       sizeof(CF_AppData.hk.channel_hk[i].counters.sent));
+                memset(&CF_AppData.hk.Payload.channel_hk[i].counters.sent,
+                       0,
+                       sizeof(CF_AppData.hk.Payload.channel_hk[i].counters.sent));
         }
 
         if (acc)
         {
-            ++CF_AppData.hk.counters.cmd;
+            ++CF_AppData.hk.Payload.counters.cmd;
         }
     }
+
+    return CFE_SUCCESS;
 }
 
 /*----------------------------------------------------------------
@@ -125,41 +143,51 @@ void CF_CmdReset(CFE_SB_Buffer_t *msg)
  * See description in cf_cmd.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-void CF_CmdTxFile(CFE_SB_Buffer_t *msg)
+CFE_Status_t CF_TxFileCmd(const CF_TxFileCmd_t *msg)
 {
-    CF_TxFileCmd_t *tx = (CF_TxFileCmd_t *)msg;
+    const CF_TxFile_Payload_t *tx = &msg->Payload;
 
     /*
      * This needs to validate all its inputs.
      * "keep" should only be 0 or 1 (logical true/false).
      * For priority and dest_id params, anything is acceptable.
      */
-    if ((tx->cfdp_class != CF_CFDP_CLASS_1 && tx->cfdp_class != CF_CFDP_CLASS_2) || tx->chan_num >= CF_NUM_CHANNELS ||
-        tx->keep > 1)
+    if ((tx->cfdp_class != CF_CFDP_CLASS_1 && tx->cfdp_class != CF_CFDP_CLASS_2) || tx->chan_num >= CF_NUM_CHANNELS
+        || (int)tx->keep > 1)
     {
-        CFE_EVS_SendEvent(CF_EID_ERR_CMD_BAD_PARAM, CFE_EVS_EventType_ERROR,
-                          "CF: bad parameter in CF_CmdTxFile(): chan=%u, class=%u keep=%u", (unsigned int)tx->chan_num,
-                          (unsigned int)tx->cfdp_class, (unsigned int)tx->keep);
-        ++CF_AppData.hk.counters.err;
-        return;
+        CFE_EVS_SendEvent(CF_CMD_BAD_PARAM_ERR_EID,
+                          CFE_EVS_EventType_ERROR,
+                          "CF: bad parameter in CF_TxFileCmd(): chan=%u, class=%u keep=%u",
+                          (unsigned int)tx->chan_num,
+                          (unsigned int)tx->cfdp_class,
+                          (unsigned int)tx->keep);
+        ++CF_AppData.hk.Payload.counters.err;
+
+        /* This must return CFE_SUCCESS because the command is done (error counter was incremented, no more events) */
+        return CFE_SUCCESS;
     }
 
-    /* make sure that the src and dst filenames are null terminated */
-    tx->src_filename[sizeof(tx->src_filename) - 1] = 0;
-    tx->dst_filename[sizeof(tx->dst_filename) - 1] = 0;
-
-    if (CF_CFDP_TxFile(tx->src_filename, tx->dst_filename, tx->cfdp_class, tx->keep, tx->chan_num, tx->priority,
-                       tx->dest_id) == CFE_SUCCESS)
+    if (CF_CFDP_TxFile(tx->src_filename,
+                       tx->dst_filename,
+                       tx->cfdp_class,
+                       tx->keep,
+                       tx->chan_num,
+                       tx->priority,
+                       tx->dest_id)
+        == CFE_SUCCESS)
     {
-        CFE_EVS_SendEvent(CF_EID_INF_CMD_TX_FILE, CFE_EVS_EventType_INFORMATION,
+        CFE_EVS_SendEvent(CF_CMD_TX_FILE_INF_EID,
+                          CFE_EVS_EventType_INFORMATION,
                           "CF: file transfer successfully initiated");
-        ++CF_AppData.hk.counters.cmd;
+        ++CF_AppData.hk.Payload.counters.cmd;
     }
     else
     {
-        CFE_EVS_SendEvent(CF_EID_ERR_CMD_TX_FILE, CFE_EVS_EventType_ERROR, "CF: file transfer initiation failed");
-        ++CF_AppData.hk.counters.err;
+        CFE_EVS_SendEvent(CF_CMD_TX_FILE_ERR_EID, CFE_EVS_EventType_ERROR, "CF: file transfer initiation failed");
+        ++CF_AppData.hk.Payload.counters.err;
     }
+
+    return CFE_SUCCESS;
 }
 
 /*----------------------------------------------------------------
@@ -168,42 +196,53 @@ void CF_CmdTxFile(CFE_SB_Buffer_t *msg)
  * See description in cf_cmd.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-void CF_CmdPlaybackDir(CFE_SB_Buffer_t *msg)
+CFE_Status_t CF_PlaybackDirCmd(const CF_PlaybackDirCmd_t *msg)
 {
-    CF_PlaybackDirCmd_t *tx = (CF_PlaybackDirCmd_t *)msg;
+    const CF_TxFile_Payload_t *tx = &msg->Payload;
 
     /*
      * This needs to validate all its inputs.
      * "keep" should only be 0 or 1 (logical true/false).
      * For priority and dest_id params, anything is acceptable.
      */
-    if ((tx->cfdp_class != CF_CFDP_CLASS_1 && tx->cfdp_class != CF_CFDP_CLASS_2) || tx->chan_num >= CF_NUM_CHANNELS ||
-        tx->keep > 1)
+    if ((tx->cfdp_class != CF_CFDP_CLASS_1 && tx->cfdp_class != CF_CFDP_CLASS_2) || tx->chan_num >= CF_NUM_CHANNELS
+        || (int)tx->keep > 1)
     {
-        CFE_EVS_SendEvent(CF_EID_ERR_CMD_BAD_PARAM, CFE_EVS_EventType_ERROR,
-                          "CF: bad parameter in CF_CmdPlaybackDir(): chan=%u, class=%u keep=%u",
-                          (unsigned int)tx->chan_num, (unsigned int)tx->cfdp_class, (unsigned int)tx->keep);
-        ++CF_AppData.hk.counters.err;
-        return;
+        CFE_EVS_SendEvent(CF_CMD_BAD_PARAM_ERR_EID,
+                          CFE_EVS_EventType_ERROR,
+                          "CF: bad parameter in CF_PlaybackDirCmd(): chan=%u, class=%u keep=%u",
+                          (unsigned int)tx->chan_num,
+                          (unsigned int)tx->cfdp_class,
+                          (unsigned int)tx->keep);
+        ++CF_AppData.hk.Payload.counters.err;
+
+        /* This must return CFE_SUCCESS because the command is done (error counter was incremented, no more events) */
+        return CFE_SUCCESS;
     }
 
-    /* make sure that the src and dst filenames are null terminated */
-    tx->src_filename[sizeof(tx->src_filename) - 1] = 0;
-    tx->dst_filename[sizeof(tx->dst_filename) - 1] = 0;
-
-    if (CF_CFDP_PlaybackDir(tx->src_filename, tx->dst_filename, tx->cfdp_class, tx->keep, tx->chan_num, tx->priority,
-                            tx->dest_id) == CFE_SUCCESS)
+    if (CF_CFDP_PlaybackDir(tx->src_filename,
+                            tx->dst_filename,
+                            tx->cfdp_class,
+                            tx->keep,
+                            tx->chan_num,
+                            tx->priority,
+                            tx->dest_id)
+        == CFE_SUCCESS)
     {
-        CFE_EVS_SendEvent(CF_EID_INF_CMD_PLAYBACK_DIR, CFE_EVS_EventType_INFORMATION,
+        CFE_EVS_SendEvent(CF_CMD_PLAYBACK_DIR_INF_EID,
+                          CFE_EVS_EventType_INFORMATION,
                           "CF: directory playback initiation successful");
-        ++CF_AppData.hk.counters.cmd;
+        ++CF_AppData.hk.Payload.counters.cmd;
     }
     else
     {
-        CFE_EVS_SendEvent(CF_EID_ERR_CMD_PLAYBACK_DIR, CFE_EVS_EventType_ERROR,
+        CFE_EVS_SendEvent(CF_CMD_PLAYBACK_DIR_ERR_EID,
+                          CFE_EVS_EventType_ERROR,
                           "CF: directory playback initiation failed");
-        ++CF_AppData.hk.counters.err;
+        ++CF_AppData.hk.Payload.counters.err;
     }
+
+    return CFE_SUCCESS;
 }
 
 /*----------------------------------------------------------------
@@ -212,30 +251,34 @@ void CF_CmdPlaybackDir(CFE_SB_Buffer_t *msg)
  * See description in cf_cmd.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-int CF_DoChanAction(CF_UnionArgsCmd_t *cmd, const char *errstr, CF_ChanActionFn_t fn, void *context)
+CF_ChanAction_Status_t
+CF_DoChanAction(const CF_UnionArgs_Payload_t *data, const char *errstr, CF_ChanActionFn_t fn, void *context)
 {
-    int ret = 0;
+    int                    i;
+    CF_ChanAction_Status_t ret = CF_ChanAction_Status_SUCCESS;
 
     /* this function is generic for any ground command that takes a single channel
      * argument which must be less than CF_NUM_CHANNELS or 255 which is a special
      * value that means apply command to all channels */
-    if (cmd->data.byte[0] == CF_ALL_CHANNELS)
+    if (data->byte[0] == CF_ALL_CHANNELS)
     {
         /* apply to all channels */
-        int i;
         for (i = 0; i < CF_NUM_CHANNELS; ++i)
             ret |= fn(i, context);
     }
-    else if (cmd->data.byte[0] < CF_NUM_CHANNELS)
+    else if (data->byte[0] < CF_NUM_CHANNELS)
     {
-        ret = fn(cmd->data.byte[0], context);
+        ret = fn(data->byte[0], context);
     }
     else
     {
         /* bad parameter */
-        CFE_EVS_SendEvent(CF_EID_ERR_CMD_CHAN_PARAM, CFE_EVS_EventType_ERROR,
-                          "CF: %s: channel parameter out of range. received %d", errstr, cmd->data.byte[0]);
-        ret = -1;
+        CFE_EVS_SendEvent(CF_CMD_CHAN_PARAM_ERR_EID,
+                          CFE_EVS_EventType_ERROR,
+                          "CF: %s: channel parameter out of range. received %d",
+                          errstr,
+                          data->byte[0]);
+        ret = CF_ChanAction_Status_ERROR;
     }
 
     return ret;
@@ -247,11 +290,12 @@ int CF_DoChanAction(CF_UnionArgsCmd_t *cmd, const char *errstr, CF_ChanActionFn_
  * See description in cf_cmd.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-int CF_DoFreezeThaw(uint8 chan_num, const CF_ChanAction_BoolArg_t *context)
+CF_ChanAction_Status_t CF_DoFreezeThaw(uint8 chan_num, void *arg)
 {
+    const CF_ChanAction_BoolArg_t *context            = arg;
     /* no need to bounds check chan_num, done in caller */
-    CF_AppData.hk.channel_hk[chan_num].frozen = context->barg;
-    return 0;
+    CF_AppData.hk.Payload.channel_hk[chan_num].frozen = context->barg;
+    return CF_ChanAction_Status_SUCCESS;
 }
 
 /*----------------------------------------------------------------
@@ -260,20 +304,22 @@ int CF_DoFreezeThaw(uint8 chan_num, const CF_ChanAction_BoolArg_t *context)
  * See description in cf_cmd.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-void CF_CmdFreeze(CFE_SB_Buffer_t *msg)
+CFE_Status_t CF_FreezeCmd(const CF_FreezeCmd_t *msg)
 {
-    CF_ChanAction_BoolArg_t barg = {1}; /* param is frozen, so 1 means freeze */
+    CF_ChanAction_BoolArg_t barg = { 1 }; /* param is frozen, so 1 means freeze */
 
-    if (CF_DoChanAction((CF_UnionArgsCmd_t *)msg, "freeze", (CF_ChanActionFn_t)CF_DoFreezeThaw, &barg) == CFE_SUCCESS)
+    if (CF_ChanAction_Status_IS_SUCCESS(CF_DoChanAction(&msg->Payload, "freeze", CF_DoFreezeThaw, &barg)))
     {
-        CFE_EVS_SendEvent(CF_EID_INF_CMD_FREEZE, CFE_EVS_EventType_INFORMATION, "CF: freeze successful");
-        ++CF_AppData.hk.counters.cmd;
+        CFE_EVS_SendEvent(CF_CMD_FREEZE_INF_EID, CFE_EVS_EventType_INFORMATION, "CF: freeze successful");
+        ++CF_AppData.hk.Payload.counters.cmd;
     }
     else
     {
-        CFE_EVS_SendEvent(CF_EID_ERR_CMD_FREEZE, CFE_EVS_EventType_ERROR, "CF: freeze cmd failed");
-        ++CF_AppData.hk.counters.err;
+        CFE_EVS_SendEvent(CF_CMD_FREEZE_ERR_EID, CFE_EVS_EventType_ERROR, "CF: freeze cmd failed");
+        ++CF_AppData.hk.Payload.counters.err;
     }
+
+    return CFE_SUCCESS;
 }
 
 /*----------------------------------------------------------------
@@ -282,20 +328,22 @@ void CF_CmdFreeze(CFE_SB_Buffer_t *msg)
  * See description in cf_cmd.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-void CF_CmdThaw(CFE_SB_Buffer_t *msg)
+CFE_Status_t CF_ThawCmd(const CF_ThawCmd_t *msg)
 {
-    CF_ChanAction_BoolArg_t barg = {0}; /* param is frozen, so 0 means thawed */
+    CF_ChanAction_BoolArg_t barg = { 0 }; /* param is frozen, so 0 means thawed */
 
-    if (CF_DoChanAction((CF_UnionArgsCmd_t *)msg, "thaw", (CF_ChanActionFn_t)CF_DoFreezeThaw, &barg) == CFE_SUCCESS)
+    if (CF_ChanAction_Status_IS_SUCCESS(CF_DoChanAction(&msg->Payload, "thaw", CF_DoFreezeThaw, &barg)))
     {
-        CFE_EVS_SendEvent(CF_EID_INF_CMD_THAW, CFE_EVS_EventType_INFORMATION, "CF: thaw successful");
-        ++CF_AppData.hk.counters.cmd;
+        CFE_EVS_SendEvent(CF_CMD_THAW_INF_EID, CFE_EVS_EventType_INFORMATION, "CF: thaw successful");
+        ++CF_AppData.hk.Payload.counters.cmd;
     }
     else
     {
-        CFE_EVS_SendEvent(CF_EID_ERR_CMD_THAW, CFE_EVS_EventType_ERROR, "CF: thaw cmd failed");
-        ++CF_AppData.hk.counters.err;
+        CFE_EVS_SendEvent(CF_CMD_THAW_ERR_EID, CFE_EVS_EventType_ERROR, "CF: thaw cmd failed");
+        ++CF_AppData.hk.Payload.counters.err;
     }
+
+    return CFE_SUCCESS;
 }
 
 /*----------------------------------------------------------------
@@ -332,41 +380,51 @@ CF_Transaction_t *CF_FindTransactionBySequenceNumberAllChannels(CF_TransactionSe
  * See description in cf_cmd.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-int CF_TsnChanAction(CF_TransactionCmd_t *cmd, const char *cmdstr, CF_TsnChanAction_fn_t fn, void *context)
+int32 CF_TsnChanAction(const CF_Transaction_Payload_t *data,
+                       const char                     *cmdstr,
+                       CF_TsnChanAction_fn_t           fn,
+                       void                           *context)
 {
-    int ret = -1;
+    CF_Transaction_t *txn;
+    int32             ret = -1;
 
-    if (cmd->chan == CF_COMPOUND_KEY)
+    if (data->chan == CF_COMPOUND_KEY)
     {
-        /* special value 254 means to use the compound key (cmd->eid, cmd->ts) to find the transaction
+        /* special value 254 means to use the compound key (data->eid, data->ts) to find the transaction
          * to act upon */
-        CF_Transaction_t *t = CF_FindTransactionBySequenceNumberAllChannels(cmd->ts, cmd->eid);
-        if (t)
+        txn = CF_FindTransactionBySequenceNumberAllChannels(data->ts, data->eid);
+        if (txn)
         {
-            fn(t, context);
+            fn(txn, context);
             ret = 1; /* because one transaction was matched - this should return a count */
         }
         else
         {
-            CFE_EVS_SendEvent(CF_EID_ERR_CMD_TRANS_NOT_FOUND, CFE_EVS_EventType_ERROR,
-                              "CF: %s cmd: failed to find transaction for (eid %lu, ts %lu)", cmdstr,
-                              (unsigned long)cmd->eid, (unsigned long)cmd->ts);
+            CFE_EVS_SendEvent(CF_CMD_TRANS_NOT_FOUND_ERR_EID,
+                              CFE_EVS_EventType_ERROR,
+                              "CF: %s cmd: failed to find transaction for (eid %lu, ts %lu)",
+                              cmdstr,
+                              (unsigned long)data->eid,
+                              (unsigned long)data->ts);
         }
     }
-    else if (cmd->chan == CF_ALL_CHANNELS)
+    else if (data->chan == CF_ALL_CHANNELS)
     {
         /* perform action on all channels, all transactions */
         ret = CF_TraverseAllTransactions_All_Channels(fn, context);
     }
-    else if (cmd->chan < CF_NUM_CHANNELS)
+    else if (data->chan < CF_NUM_CHANNELS)
     {
         /* perform action on a specific channel, all transactions */
-        ret = CF_TraverseAllTransactions(CF_AppData.engine.channels + cmd->chan, fn, context);
+        ret = CF_TraverseAllTransactions(CF_AppData.engine.channels + data->chan, fn, context);
     }
     else
     {
-        CFE_EVS_SendEvent(CF_EID_ERR_CMD_TSN_CHAN_INVALID, CFE_EVS_EventType_ERROR, "CF: %s cmd: invalid channel %d",
-                          cmdstr, cmd->chan);
+        CFE_EVS_SendEvent(CF_CMD_TSN_CHAN_INVALID_ERR_EID,
+                          CFE_EVS_EventType_ERROR,
+                          "CF: %s cmd: invalid channel %d",
+                          cmdstr,
+                          data->chan);
     }
 
     return ret;
@@ -378,16 +436,16 @@ int CF_TsnChanAction(CF_TransactionCmd_t *cmd, const char *cmdstr, CF_TsnChanAct
  * See description in cf_cmd.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-void CF_DoSuspRes_Txn(CF_Transaction_t *t, CF_ChanAction_SuspResArg_t *context)
+void CF_DoSuspRes_Txn(CF_Transaction_t *txn, CF_ChanAction_SuspResArg_t *context)
 {
-    CF_Assert(t);
-    if (t->flags.com.suspended == context->action)
+    CF_Assert(txn);
+    if (txn->flags.com.suspended == context->action)
     {
         context->same = 1;
     }
     else
     {
-        t->flags.com.suspended = context->action;
+        txn->flags.com.suspended = context->action;
     }
 }
 
@@ -397,12 +455,12 @@ void CF_DoSuspRes_Txn(CF_Transaction_t *t, CF_ChanAction_SuspResArg_t *context)
  * See description in cf_cmd.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-void CF_DoSuspRes(CF_TransactionCmd_t *cmd, uint8 action)
+void CF_DoSuspRes(const CF_Transaction_Payload_t *payload, uint8 action)
 {
     /* ok to not bounds check action, because the caller is using it in two places with constant values 0 or 1 */
-    static const char *        msgstr[] = {"resume", "suspend"};
-    CF_ChanAction_SuspResArg_t args     = {0, action};
-    int ret = CF_TsnChanAction(cmd, msgstr[action], (CF_TsnChanAction_fn_t)CF_DoSuspRes_Txn, &args);
+    static const char         *msgstr[] = { "resume", "suspend" };
+    CF_ChanAction_SuspResArg_t args     = { 0, action };
+    int ret = CF_TsnChanAction(payload, msgstr[action], (CF_TsnChanAction_fn_t)CF_DoSuspRes_Txn, &args);
 
     /*
      * Note that this command may affect multiple transactions, depending on the value of the "chan" argument.
@@ -413,22 +471,30 @@ void CF_DoSuspRes(CF_TransactionCmd_t *cmd, uint8 action)
     if (ret == 1 && args.same)
     {
         /* A single transaction was mached, and it was already set the same way */
-        CFE_EVS_SendEvent(CF_EID_ERR_CMD_SUSPRES_SAME, CFE_EVS_EventType_ERROR,
-                          "CF: %s cmd: setting suspend flag to current value of %d", msgstr[action], action);
-        ++CF_AppData.hk.counters.err;
+        CFE_EVS_SendEvent(CF_CMD_SUSPRES_SAME_INF_EID,
+                          CFE_EVS_EventType_INFORMATION,
+                          "CF: %s cmd: setting suspend flag to current value of %d",
+                          msgstr[action],
+                          action);
+        ++CF_AppData.hk.Payload.counters.cmd;
     }
     else if (ret <= 0)
     {
         /* No transaction was matched for the given combination of chan + eid + ts  */
-        CFE_EVS_SendEvent(CF_EID_ERR_CMD_SUSPRES_CHAN, CFE_EVS_EventType_ERROR, "CF: %s cmd: no transaction found",
+        CFE_EVS_SendEvent(CF_CMD_SUSPRES_CHAN_ERR_EID,
+                          CFE_EVS_EventType_ERROR,
+                          "CF: %s cmd: no transaction found",
                           msgstr[action]);
-        ++CF_AppData.hk.counters.err;
+        ++CF_AppData.hk.Payload.counters.err;
     }
     else
     {
-        CFE_EVS_SendEvent(CF_EID_INF_CMD_SUSPRES, CFE_EVS_EventType_INFORMATION,
-                          "CF: %s cmd: setting suspend flag to %d", msgstr[action], action);
-        ++CF_AppData.hk.counters.cmd;
+        CFE_EVS_SendEvent(CF_CMD_SUSPRES_INF_EID,
+                          CFE_EVS_EventType_INFORMATION,
+                          "CF: %s cmd: setting suspend flag to %d",
+                          msgstr[action],
+                          action);
+        ++CF_AppData.hk.Payload.counters.cmd;
     }
 }
 
@@ -438,9 +504,10 @@ void CF_DoSuspRes(CF_TransactionCmd_t *cmd, uint8 action)
  * See description in cf_cmd.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-void CF_CmdSuspend(CFE_SB_Buffer_t *msg)
+CFE_Status_t CF_SuspendCmd(const CF_SuspendCmd_t *msg)
 {
-    CF_DoSuspRes((CF_TransactionCmd_t *)msg, 1);
+    CF_DoSuspRes(&msg->Payload, 1);
+    return CFE_SUCCESS;
 }
 
 /*----------------------------------------------------------------
@@ -449,9 +516,10 @@ void CF_CmdSuspend(CFE_SB_Buffer_t *msg)
  * See description in cf_cmd.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-void CF_CmdResume(CFE_SB_Buffer_t *msg)
+CFE_Status_t CF_ResumeCmd(const CF_ResumeCmd_t *msg)
 {
-    CF_DoSuspRes((CF_TransactionCmd_t *)msg, 0);
+    CF_DoSuspRes(&msg->Payload, 0);
+    return CFE_SUCCESS;
 }
 
 /*----------------------------------------------------------------
@@ -460,9 +528,9 @@ void CF_CmdResume(CFE_SB_Buffer_t *msg)
  * See description in cf_cmd.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-void CF_CmdCancel_Txn(CF_Transaction_t *t, void *ignored)
+void CF_Cancel_TxnCmd(CF_Transaction_t *txn, void *ignored)
 {
-    CF_CFDP_CancelTransaction(t);
+    CF_CFDP_CancelTransaction(txn);
 }
 
 /*----------------------------------------------------------------
@@ -471,20 +539,23 @@ void CF_CmdCancel_Txn(CF_Transaction_t *t, void *ignored)
  * See description in cf_cmd.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-void CF_CmdCancel(CFE_SB_Buffer_t *msg)
+CFE_Status_t CF_CancelCmd(const CF_CancelCmd_t *msg)
 {
-    if (CF_TsnChanAction((CF_TransactionCmd_t *)msg, "cancel", CF_CmdCancel_Txn, NULL) > 0)
+    if (CF_TsnChanAction(&msg->Payload, "cancel", CF_Cancel_TxnCmd, NULL) > 0)
     {
-        CFE_EVS_SendEvent(CF_EID_INF_CMD_CANCEL, CFE_EVS_EventType_INFORMATION,
+        CFE_EVS_SendEvent(CF_CMD_CANCEL_INF_EID,
+                          CFE_EVS_EventType_INFORMATION,
                           "CF: cancel transaction successfully initiated");
-        ++CF_AppData.hk.counters.cmd;
+        ++CF_AppData.hk.Payload.counters.cmd;
     }
     else
     {
         /* No transaction was matched for the given combination of chan + eid + ts  */
-        CFE_EVS_SendEvent(CF_EID_ERR_CMD_CANCEL_CHAN, CFE_EVS_EventType_ERROR, "CF: cancel cmd: no transaction found");
-        ++CF_AppData.hk.counters.err;
+        CFE_EVS_SendEvent(CF_CMD_CANCEL_CHAN_ERR_EID, CFE_EVS_EventType_ERROR, "CF: cancel cmd: no transaction found");
+        ++CF_AppData.hk.Payload.counters.err;
     }
+
+    return CFE_SUCCESS;
 }
 
 /*----------------------------------------------------------------
@@ -493,9 +564,9 @@ void CF_CmdCancel(CFE_SB_Buffer_t *msg)
  * See description in cf_cmd.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-void CF_CmdAbandon_Txn(CF_Transaction_t *t, void *ignored)
+void CF_Abandon_TxnCmd(CF_Transaction_t *txn, void *ignored)
 {
-    CF_CFDP_ResetTransaction(t, 0);
+    CF_CFDP_FinishTransaction(txn, false);
 }
 
 /*----------------------------------------------------------------
@@ -504,20 +575,23 @@ void CF_CmdAbandon_Txn(CF_Transaction_t *t, void *ignored)
  * See description in cf_cmd.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-void CF_CmdAbandon(CFE_SB_Buffer_t *msg)
+CFE_Status_t CF_AbandonCmd(const CF_AbandonCmd_t *msg)
 {
-    if (CF_TsnChanAction((CF_TransactionCmd_t *)msg, "abandon", CF_CmdAbandon_Txn, NULL) > 0)
+    if (CF_TsnChanAction(&msg->Payload, "abandon", CF_Abandon_TxnCmd, NULL) > 0)
     {
-        CFE_EVS_SendEvent(CF_EID_INF_CMD_ABANDON, CFE_EVS_EventType_INFORMATION, "CF: abandon successful");
-        ++CF_AppData.hk.counters.cmd;
+        CFE_EVS_SendEvent(CF_CMD_ABANDON_INF_EID, CFE_EVS_EventType_INFORMATION, "CF: abandon successful");
+        ++CF_AppData.hk.Payload.counters.cmd;
     }
     else
     {
         /* No transaction was matched for the given combination of chan + eid + ts  */
-        CFE_EVS_SendEvent(CF_EID_ERR_CMD_ABANDON_CHAN, CFE_EVS_EventType_ERROR,
+        CFE_EVS_SendEvent(CF_CMD_ABANDON_CHAN_ERR_EID,
+                          CFE_EVS_EventType_ERROR,
                           "CF: abandon cmd: no transaction found");
-        ++CF_AppData.hk.counters.err;
+        ++CF_AppData.hk.Payload.counters.err;
     }
+
+    return CFE_SUCCESS;
 }
 
 /*----------------------------------------------------------------
@@ -526,11 +600,12 @@ void CF_CmdAbandon(CFE_SB_Buffer_t *msg)
  * See description in cf_cmd.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-int CF_DoEnableDisableDequeue(uint8 chan_num, const CF_ChanAction_BoolArg_t *context)
+CF_ChanAction_Status_t CF_DoEnableDisableDequeue(uint8 chan_num, void *arg)
 {
+    const CF_ChanAction_BoolArg_t *context                  = arg;
     /* no need to bounds check chan_num, done in caller */
     CF_AppData.config_table->chan[chan_num].dequeue_enabled = context->barg;
-    return 0;
+    return CF_ChanAction_Status_SUCCESS;
 }
 
 /*----------------------------------------------------------------
@@ -539,21 +614,23 @@ int CF_DoEnableDisableDequeue(uint8 chan_num, const CF_ChanAction_BoolArg_t *con
  * See description in cf_cmd.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-void CF_CmdEnableDequeue(CFE_SB_Buffer_t *msg)
+CFE_Status_t CF_EnableDequeueCmd(const CF_EnableDequeueCmd_t *msg)
 {
-    CF_ChanAction_BoolArg_t barg = {1};
+    CF_ChanAction_BoolArg_t barg = { 1 };
 
-    if (CF_DoChanAction((CF_UnionArgsCmd_t *)msg, "enable_dequeue", (CF_ChanActionFn_t)CF_DoEnableDisableDequeue,
-                        &barg) == CFE_SUCCESS)
+    if (CF_ChanAction_Status_IS_SUCCESS(
+            CF_DoChanAction(&msg->Payload, "enable_dequeue", CF_DoEnableDisableDequeue, &barg)))
     {
-        CFE_EVS_SendEvent(CF_EID_INF_CMD_ENABLE_DEQUEUE, CFE_EVS_EventType_INFORMATION, "CF: dequeue enabled");
-        ++CF_AppData.hk.counters.cmd;
+        CFE_EVS_SendEvent(CF_CMD_ENABLE_DEQUEUE_INF_EID, CFE_EVS_EventType_INFORMATION, "CF: dequeue enabled");
+        ++CF_AppData.hk.Payload.counters.cmd;
     }
     else
     {
-        CFE_EVS_SendEvent(CF_EID_ERR_CMD_ENABLE_DEQUEUE, CFE_EVS_EventType_ERROR, "CF: enable dequeue cmd failed");
-        ++CF_AppData.hk.counters.err;
+        CFE_EVS_SendEvent(CF_CMD_ENABLE_DEQUEUE_ERR_EID, CFE_EVS_EventType_ERROR, "CF: enable dequeue cmd failed");
+        ++CF_AppData.hk.Payload.counters.err;
     }
+
+    return CFE_SUCCESS;
 }
 
 /*----------------------------------------------------------------
@@ -562,21 +639,23 @@ void CF_CmdEnableDequeue(CFE_SB_Buffer_t *msg)
  * See description in cf_cmd.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-void CF_CmdDisableDequeue(CFE_SB_Buffer_t *msg)
+CFE_Status_t CF_DisableDequeueCmd(const CF_DisableDequeueCmd_t *msg)
 {
-    CF_ChanAction_BoolArg_t barg = {0};
+    CF_ChanAction_BoolArg_t barg = { 0 };
 
-    if (CF_DoChanAction((CF_UnionArgsCmd_t *)msg, "disable_dequeue", (CF_ChanActionFn_t)CF_DoEnableDisableDequeue,
-                        &barg) == CFE_SUCCESS)
+    if (CF_ChanAction_Status_IS_SUCCESS(
+            CF_DoChanAction(&msg->Payload, "disable_dequeue", CF_DoEnableDisableDequeue, &barg)))
     {
-        CFE_EVS_SendEvent(CF_EID_INF_CMD_DISABLE_DEQUEUE, CFE_EVS_EventType_INFORMATION, "CF: dequeue disabled");
-        ++CF_AppData.hk.counters.cmd;
+        CFE_EVS_SendEvent(CF_CMD_DISABLE_DEQUEUE_INF_EID, CFE_EVS_EventType_INFORMATION, "CF: dequeue disabled");
+        ++CF_AppData.hk.Payload.counters.cmd;
     }
     else
     {
-        CFE_EVS_SendEvent(CF_EID_ERR_CMD_DISABLE_DEQUEUE, CFE_EVS_EventType_ERROR, "CF: disable dequeue cmd failed");
-        ++CF_AppData.hk.counters.err;
+        CFE_EVS_SendEvent(CF_CMD_DISABLE_DEQUEUE_ERR_EID, CFE_EVS_EventType_ERROR, "CF: disable dequeue cmd failed");
+        ++CF_AppData.hk.Payload.counters.err;
     }
+
+    return CFE_SUCCESS;
 }
 
 /*----------------------------------------------------------------
@@ -585,27 +664,30 @@ void CF_CmdDisableDequeue(CFE_SB_Buffer_t *msg)
  * See description in cf_cmd.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-int CF_DoEnableDisablePolldir(uint8 chan_num, const CF_ChanAction_BoolMsgArg_t *context)
+CF_ChanAction_Status_t CF_DoEnableDisablePolldir(uint8 chan_num, void *arg)
 {
-    int ret = 0;
+    int                               i;
+    const CF_ChanAction_BoolMsgArg_t *context = arg;
+    CF_ChanAction_Status_t            ret     = CF_ChanAction_Status_SUCCESS;
     /* no need to bounds check chan_num, done in caller */
-    if (context->msg->data.byte[1] == CF_ALL_POLLDIRS)
+    if (context->data->byte[1] == CF_ALL_POLLDIRS)
     {
         /* all polldirs in channel */
-        int i;
         for (i = 0; i < CF_MAX_POLLING_DIR_PER_CHAN; ++i)
             CF_AppData.config_table->chan[chan_num].polldir[i].enabled = context->barg;
     }
-    else if (context->msg->data.byte[1] < CF_MAX_POLLING_DIR_PER_CHAN)
+    else if (context->data->byte[1] < CF_MAX_POLLING_DIR_PER_CHAN)
     {
-        CF_AppData.config_table->chan[chan_num].polldir[context->msg->data.byte[1]].enabled = context->barg;
+        CF_AppData.config_table->chan[chan_num].polldir[context->data->byte[1]].enabled = context->barg;
     }
     else
     {
-        CFE_EVS_SendEvent(CF_EID_ERR_CMD_POLLDIR_INVALID, CFE_EVS_EventType_ERROR,
-                          "CF: enable/disable polldir: invalid polldir %d on channel %d", context->msg->data.byte[1],
+        CFE_EVS_SendEvent(CF_CMD_POLLDIR_INVALID_ERR_EID,
+                          CFE_EVS_EventType_ERROR,
+                          "CF: enable/disable polldir: invalid polldir %d on channel %d",
+                          context->data->byte[1],
                           chan_num);
-        ret = -1;
+        ret = CF_ChanAction_Status_ERROR;
     }
 
     return ret;
@@ -617,23 +699,27 @@ int CF_DoEnableDisablePolldir(uint8 chan_num, const CF_ChanAction_BoolMsgArg_t *
  * See description in cf_cmd.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-void CF_CmdEnablePolldir(CFE_SB_Buffer_t *msg)
+CFE_Status_t CF_EnableDirPollingCmd(const CF_EnableDirPollingCmd_t *msg)
 {
-    CF_ChanAction_BoolMsgArg_t barg = {(CF_UnionArgsCmd_t *)msg, 1};
+    CF_ChanAction_BoolMsgArg_t barg = { &msg->Payload, 1 };
 
-    if (CF_DoChanAction((CF_UnionArgsCmd_t *)msg, "enable_polldir", (CF_ChanActionFn_t)CF_DoEnableDisablePolldir,
-                        &barg) == CFE_SUCCESS)
+    if (CF_ChanAction_Status_IS_SUCCESS(
+            CF_DoChanAction(&msg->Payload, "enable_polldir", CF_DoEnableDisablePolldir, &barg)))
     {
-        CFE_EVS_SendEvent(CF_EID_INF_CMD_ENABLE_POLLDIR, CFE_EVS_EventType_INFORMATION,
+        CFE_EVS_SendEvent(CF_CMD_ENABLE_POLLDIR_INF_EID,
+                          CFE_EVS_EventType_INFORMATION,
                           "CF: enabled polling directory");
-        ++CF_AppData.hk.counters.cmd;
+        ++CF_AppData.hk.Payload.counters.cmd;
     }
     else
     {
-        CFE_EVS_SendEvent(CF_EID_ERR_CMD_ENABLE_POLLDIR, CFE_EVS_EventType_ERROR,
+        CFE_EVS_SendEvent(CF_CMD_ENABLE_POLLDIR_ERR_EID,
+                          CFE_EVS_EventType_ERROR,
                           "CF: enable polling directory cmd failed");
-        ++CF_AppData.hk.counters.err;
+        ++CF_AppData.hk.Payload.counters.err;
     }
+
+    return CFE_SUCCESS;
 }
 
 /*----------------------------------------------------------------
@@ -642,23 +728,27 @@ void CF_CmdEnablePolldir(CFE_SB_Buffer_t *msg)
  * See description in cf_cmd.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-void CF_CmdDisablePolldir(CFE_SB_Buffer_t *msg)
+CFE_Status_t CF_DisableDirPollingCmd(const CF_DisableDirPollingCmd_t *msg)
 {
-    CF_ChanAction_BoolMsgArg_t barg = {(CF_UnionArgsCmd_t *)msg, 0};
+    CF_ChanAction_BoolMsgArg_t barg = { &msg->Payload, 0 };
 
-    if (CF_DoChanAction((CF_UnionArgsCmd_t *)msg, "disable_polldir", (CF_ChanActionFn_t)CF_DoEnableDisablePolldir,
-                        &barg) == CFE_SUCCESS)
+    if (CF_ChanAction_Status_IS_SUCCESS(
+            CF_DoChanAction(&msg->Payload, "disable_polldir", CF_DoEnableDisablePolldir, &barg)))
     {
-        CFE_EVS_SendEvent(CF_EID_INF_CMD_DISABLE_POLLDIR, CFE_EVS_EventType_INFORMATION,
+        CFE_EVS_SendEvent(CF_CMD_DISABLE_POLLDIR_INF_EID,
+                          CFE_EVS_EventType_INFORMATION,
                           "CF: disabled polling directory");
-        ++CF_AppData.hk.counters.cmd;
+        ++CF_AppData.hk.Payload.counters.cmd;
     }
     else
     {
-        CFE_EVS_SendEvent(CF_EID_ERR_CMD_DISABLE_POLLDIR, CFE_EVS_EventType_ERROR,
+        CFE_EVS_SendEvent(CF_CMD_DISABLE_POLLDIR_ERR_EID,
+                          CFE_EVS_EventType_ERROR,
                           "CF: disable polling directory cmd failed");
-        ++CF_AppData.hk.counters.err;
+        ++CF_AppData.hk.Payload.counters.err;
     }
+
+    return CFE_SUCCESS;
 }
 
 /*----------------------------------------------------------------
@@ -667,10 +757,11 @@ void CF_CmdDisablePolldir(CFE_SB_Buffer_t *msg)
  * See description in cf_cmd.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-int CF_PurgeHistory(CF_CListNode_t *n, CF_Channel_t *c)
+CF_CListTraverse_Status_t CF_PurgeHistory(CF_CListNode_t *node, void *arg)
 {
-    CF_History_t *h = container_of(n, CF_History_t, cl_node);
-    CF_ResetHistory(c, h); /* ok to reset transaction since it's in PEND it hasn't started yet */
+    CF_Channel_t *chan    = arg;
+    CF_History_t *history = container_of(node, CF_History_t, cl_node);
+    CF_ResetHistory(chan, history); /* ok to reset transaction since it's in PEND it hasn't started yet */
     return CF_CLIST_CONT;
 }
 
@@ -680,10 +771,10 @@ int CF_PurgeHistory(CF_CListNode_t *n, CF_Channel_t *c)
  * See description in cf_cmd.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-int CF_PurgeTransaction(CF_CListNode_t *n, void *ignored)
+CF_CListTraverse_Status_t CF_PurgeTransaction(CF_CListNode_t *node, void *ignored)
 {
-    CF_Transaction_t *t = container_of(n, CF_Transaction_t, cl_node);
-    CF_CFDP_ResetTransaction(t, 0);
+    CF_Transaction_t *txn = container_of(node, CF_Transaction_t, cl_node);
+    CF_CFDP_FinishTransaction(txn, false);
     return CF_CLIST_CONT;
 }
 
@@ -693,45 +784,48 @@ int CF_PurgeTransaction(CF_CListNode_t *n, void *ignored)
  * See description in cf_cmd.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-int CF_DoPurgeQueue(uint8 chan_num, CF_UnionArgsCmd_t *cmd)
+CF_ChanAction_Status_t CF_DoPurgeQueue(uint8 chan_num, void *arg)
 {
-    int ret = 0;
+    CF_ChanAction_Status_t        ret  = CF_ChanAction_Status_SUCCESS;
     /* no need to bounds check chan_num, done in caller */
-    CF_Channel_t *c = &CF_AppData.engine.channels[chan_num];
+    CF_Channel_t                 *chan = &CF_AppData.engine.channels[chan_num];
+    const CF_UnionArgs_Payload_t *data = ((CF_ChanAction_MsgArg_t *)arg)->data;
 
-    int pend = 0;
-    int hist = 0;
+    bool pend = false;
+    bool hist = false;
 
-    switch (cmd->data.byte[1])
+    switch (data->byte[1])
     {
         case 0: /* pend */
-            pend = 1;
+            pend = true;
             break;
 
         case 1: /* history */
-            hist = 1;
+            hist = true;
             break;
 
         case 2: /* both */
-            pend = 1;
-            hist = 1;
+            pend = true;
+            hist = true;
             break;
 
         default:
-            CFE_EVS_SendEvent(CF_EID_ERR_CMD_PURGE_ARG, CFE_EVS_EventType_ERROR, "CF: purge queue invalid arg %d",
-                              cmd->data.byte[1]);
-            ret = -1;
+            CFE_EVS_SendEvent(CF_CMD_PURGE_ARG_ERR_EID,
+                              CFE_EVS_EventType_ERROR,
+                              "CF: purge queue invalid arg %d",
+                              data->byte[1]);
+            ret = CF_ChanAction_Status_ERROR;
             break;
     }
 
     if (pend)
     {
-        CF_CList_Traverse(c->qs[CF_QueueIdx_PEND], CF_PurgeTransaction, NULL);
+        CF_CList_Traverse(chan->qs[CF_QueueIdx_PEND], CF_PurgeTransaction, NULL);
     }
 
     if (hist)
     {
-        CF_CList_Traverse(c->qs[CF_QueueIdx_HIST], (CF_CListFn_t)CF_PurgeHistory, c);
+        CF_CList_Traverse(chan->qs[CF_QueueIdx_HIST], CF_PurgeHistory, chan);
     }
 
     return ret;
@@ -743,19 +837,21 @@ int CF_DoPurgeQueue(uint8 chan_num, CF_UnionArgsCmd_t *cmd)
  * See description in cf_cmd.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-void CF_CmdPurgeQueue(CFE_SB_Buffer_t *msg)
+CFE_Status_t CF_PurgeQueueCmd(const CF_PurgeQueueCmd_t *msg)
 {
-    if (CF_DoChanAction((CF_UnionArgsCmd_t *)msg, "purge_queue", (CF_ChanActionFn_t)CF_DoPurgeQueue, msg) ==
-        CFE_SUCCESS)
+    CF_ChanAction_MsgArg_t arg = { &msg->Payload };
+    if (CF_ChanAction_Status_IS_SUCCESS(CF_DoChanAction(&msg->Payload, "purge_queue", CF_DoPurgeQueue, &arg)))
     {
-        CFE_EVS_SendEvent(CF_EID_INF_CMD_PURGE_QUEUE, CFE_EVS_EventType_INFORMATION, "CF: queue purged");
-        ++CF_AppData.hk.counters.cmd;
+        CFE_EVS_SendEvent(CF_CMD_PURGE_QUEUE_INF_EID, CFE_EVS_EventType_INFORMATION, "CF: queue purged");
+        ++CF_AppData.hk.Payload.counters.cmd;
     }
     else
     {
-        CFE_EVS_SendEvent(CF_EID_ERR_CMD_PURGE_QUEUE, CFE_EVS_EventType_ERROR, "CF: purge queue cmd failed");
-        ++CF_AppData.hk.counters.err;
+        CFE_EVS_SendEvent(CF_CMD_PURGE_QUEUE_ERR_EID, CFE_EVS_EventType_ERROR, "CF: purge queue cmd failed");
+        ++CF_AppData.hk.Payload.counters.err;
     }
+
+    return CFE_SUCCESS;
 }
 
 /*----------------------------------------------------------------
@@ -764,27 +860,29 @@ void CF_CmdPurgeQueue(CFE_SB_Buffer_t *msg)
  * See description in cf_cmd.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-void CF_CmdWriteQueue(CFE_SB_Buffer_t *msg)
+CFE_Status_t CF_WriteQueueCmd(const CF_WriteQueueCmd_t *msg)
 {
-    CF_WriteQueueCmd_t *wq      = (CF_WriteQueueCmd_t *)msg;
-    CF_Channel_t *      c       = &CF_AppData.engine.channels[wq->chan];
-    osal_id_t           fd      = OS_OBJECT_ID_UNDEFINED;
-    bool                success = true;
-    int32               ret;
+    const CF_WriteQueue_Payload_t *wq = &msg->Payload;
+
+    CF_Channel_t *chan    = &CF_AppData.engine.channels[wq->chan];
+    osal_id_t     fd      = OS_OBJECT_ID_UNDEFINED;
+    bool          success = true;
+    int32         ret;
 
     /* check the commands for validity */
     if (wq->chan >= CF_NUM_CHANNELS)
     {
-        CFE_EVS_SendEvent(CF_EID_ERR_CMD_WQ_CHAN, CFE_EVS_EventType_ERROR, "CF: write queue invalid channel arg");
-        ++CF_AppData.hk.counters.err;
+        CFE_EVS_SendEvent(CF_CMD_WQ_CHAN_ERR_EID, CFE_EVS_EventType_ERROR, "CF: write queue invalid channel arg");
+        ++CF_AppData.hk.Payload.counters.err;
         success = false;
     }
     /* only invalid combination is up direction, pending queue */
     else if ((wq->type == CF_Type_up) && (wq->queue == CF_Queue_pend))
     {
-        CFE_EVS_SendEvent(CF_EID_ERR_CMD_WQ_ARGS, CFE_EVS_EventType_ERROR,
+        CFE_EVS_SendEvent(CF_CMD_WQ_ARGS_ERR_EID,
+                          CFE_EVS_EventType_ERROR,
                           "CF: write queue invalid command parameters");
-        ++CF_AppData.hk.counters.err;
+        ++CF_AppData.hk.Payload.counters.err;
         success = false;
     }
     else
@@ -794,9 +892,11 @@ void CF_CmdWriteQueue(CFE_SB_Buffer_t *msg)
         ret = CF_WrappedOpenCreate(&fd, wq->filename, OS_FILE_FLAG_CREATE | OS_FILE_FLAG_TRUNCATE, OS_WRITE_ONLY);
         if (ret < 0)
         {
-            CFE_EVS_SendEvent(CF_EID_ERR_CMD_WQ_OPEN, CFE_EVS_EventType_ERROR, "CF: write queue failed to open file %s",
+            CFE_EVS_SendEvent(CF_CMD_WQ_OPEN_ERR_EID,
+                              CFE_EVS_EventType_ERROR,
+                              "CF: write queue failed to open file %s",
                               wq->filename);
-            ++CF_AppData.hk.counters.err;
+            ++CF_AppData.hk.Payload.counters.err;
             success = false;
         }
     }
@@ -807,26 +907,28 @@ void CF_CmdWriteQueue(CFE_SB_Buffer_t *msg)
         /* process uplink queue data */
         if ((wq->queue == CF_Queue_all) || (wq->queue == CF_Queue_active))
         {
-            ret = CF_WriteTxnQueueDataToFile(fd, c, CF_QueueIdx_RX);
+            ret = CF_WriteTxnQueueDataToFile(fd, chan, CF_QueueIdx_RX);
             if (ret)
             {
-                CFE_EVS_SendEvent(CF_EID_ERR_CMD_WQ_WRITEQ_RX, CFE_EVS_EventType_ERROR,
+                CFE_EVS_SendEvent(CF_CMD_WQ_WRITEQ_RX_ERR_EID,
+                                  CFE_EVS_EventType_ERROR,
                                   "CF: write queue failed to write CF_QueueIdx_RX data");
                 CF_WrappedClose(fd);
-                ++CF_AppData.hk.counters.err;
+                ++CF_AppData.hk.Payload.counters.err;
                 success = false;
             }
         }
 
         if (success && ((wq->queue == CF_Queue_all) || (wq->queue == CF_Queue_history)))
         {
-            ret = CF_WriteHistoryQueueDataToFile(fd, c, CF_Direction_RX);
+            ret = CF_WriteHistoryQueueDataToFile(fd, chan, CF_Direction_RX);
             if (ret)
             {
-                CFE_EVS_SendEvent(CF_EID_ERR_CMD_WQ_WRITEHIST_RX, CFE_EVS_EventType_ERROR,
+                CFE_EVS_SendEvent(CF_CMD_WQ_WRITEHIST_RX_ERR_EID,
+                                  CFE_EVS_EventType_ERROR,
                                   "CF: write queue failed to write history RX data");
                 CF_WrappedClose(fd);
-                ++CF_AppData.hk.counters.err;
+                ++CF_AppData.hk.Payload.counters.err;
                 success = false;
             }
         }
@@ -838,33 +940,29 @@ void CF_CmdWriteQueue(CFE_SB_Buffer_t *msg)
         /* process downlink queue data */
         if ((wq->queue == CF_Queue_all) || (wq->queue == CF_Queue_active))
         {
-            int              i;
-            static const int qs[2] = {CF_QueueIdx_TXA, CF_QueueIdx_TXW};
-            for (i = 0; i < 2; ++i)
+            ret = CF_WriteTxnQueueDataToFile(fd, chan, CF_QueueIdx_TX);
+            if (ret)
             {
-                ret = CF_WriteTxnQueueDataToFile(fd, c, qs[i]);
-                if (ret)
-                {
-                    CFE_EVS_SendEvent(CF_EID_ERR_CMD_WQ_WRITEQ_TX, CFE_EVS_EventType_ERROR,
-                                      "CF: write queue failed to write q index %d", qs[i]);
-                    CF_WrappedClose(fd);
-                    ++CF_AppData.hk.counters.err;
-                    success = false;
-                    break;
-                }
+                CFE_EVS_SendEvent(CF_CMD_WQ_WRITEQ_TX_ERR_EID,
+                                  CFE_EVS_EventType_ERROR,
+                                  "CF: write queue failed to write CF_QueueIdx_TX data");
+                CF_WrappedClose(fd);
+                ++CF_AppData.hk.Payload.counters.err;
+                success = false;
             }
         }
 
         if (success && ((wq->queue == CF_Queue_all) || (wq->queue == CF_Queue_pend)))
         {
             /* write pending queue */
-            ret = CF_WriteTxnQueueDataToFile(fd, c, CF_QueueIdx_PEND);
+            ret = CF_WriteTxnQueueDataToFile(fd, chan, CF_QueueIdx_PEND);
             if (ret)
             {
-                CFE_EVS_SendEvent(CF_EID_ERR_CMD_WQ_WRITEQ_PEND, CFE_EVS_EventType_ERROR,
+                CFE_EVS_SendEvent(CF_CMD_WQ_WRITEQ_PEND_ERR_EID,
+                                  CFE_EVS_EventType_ERROR,
                                   "CF: write queue failed to write pending queue");
                 CF_WrappedClose(fd);
-                ++CF_AppData.hk.counters.err;
+                ++CF_AppData.hk.Payload.counters.err;
                 success = false;
             }
         }
@@ -872,13 +970,14 @@ void CF_CmdWriteQueue(CFE_SB_Buffer_t *msg)
         if (success && ((wq->queue == CF_Queue_all) || (wq->queue == CF_Queue_history)))
         {
             /* write history queue */
-            ret = CF_WriteHistoryQueueDataToFile(fd, c, CF_Direction_TX);
+            ret = CF_WriteHistoryQueueDataToFile(fd, chan, CF_Direction_TX);
             if (ret)
             {
-                CFE_EVS_SendEvent(CF_EID_ERR_CMD_WQ_WRITEHIST_TX, CFE_EVS_EventType_ERROR,
+                CFE_EVS_SendEvent(CF_CMD_WQ_WRITEHIST_TX_ERR_EID,
+                                  CFE_EVS_EventType_ERROR,
                                   "CF: write queue failed to write CF_QueueIdx_TX data");
                 CF_WrappedClose(fd);
-                ++CF_AppData.hk.counters.err;
+                ++CF_AppData.hk.Payload.counters.err;
                 success = false;
             }
         }
@@ -886,9 +985,11 @@ void CF_CmdWriteQueue(CFE_SB_Buffer_t *msg)
 
     if (success)
     {
-        CFE_EVS_SendEvent(CF_EID_INF_CMD_WQ, CFE_EVS_EventType_INFORMATION, "CF: write queue successful");
-        ++CF_AppData.hk.counters.cmd;
+        CFE_EVS_SendEvent(CF_CMD_WQ_INF_EID, CFE_EVS_EventType_INFORMATION, "CF: write queue successful");
+        ++CF_AppData.hk.Payload.counters.cmd;
     }
+
+    return CFE_SUCCESS;
 }
 
 /*----------------------------------------------------------------
@@ -897,12 +998,12 @@ void CF_CmdWriteQueue(CFE_SB_Buffer_t *msg)
  * See description in cf_cmd.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-int CF_CmdValidateChunkSize(uint32 val, uint8 chan_num /* ignored */)
+CF_ChanAction_Status_t CF_ValidateChunkSizeCmd(CF_ChunkSize_t val, uint8 chan_num /* ignored */)
 {
-    int ret = 0;
+    CF_ChanAction_Status_t ret = CF_ChanAction_Status_SUCCESS;
     if (val > sizeof(CF_CFDP_PduFileDataContent_t))
     {
-        ret = 1; /* failed */
+        ret = CF_ChanAction_Status_ERROR; /* failed */
     }
     return ret;
 }
@@ -913,14 +1014,14 @@ int CF_CmdValidateChunkSize(uint32 val, uint8 chan_num /* ignored */)
  * See description in cf_cmd.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-int CF_CmdValidateMaxOutgoing(uint32 val, uint8 chan_num)
+CF_ChanAction_Status_t CF_ValidateMaxOutgoingCmd(uint32 val, uint8 chan_num)
 {
-    int ret = 0;
+    CF_ChanAction_Status_t ret = CF_ChanAction_Status_SUCCESS;
 
     if (!val && !CF_AppData.config_table->chan[chan_num].sem_name[0])
     {
         /* can't have unlimited messages and no semaphore */
-        ret = 1; /* failed */
+        ret = CF_ChanAction_Status_ERROR; /* failed */
     }
 
     return ret;
@@ -932,19 +1033,18 @@ int CF_CmdValidateMaxOutgoing(uint32 val, uint8 chan_num)
  * See description in cf_cmd.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-void CF_CmdGetSetParam(uint8 is_set, CF_GetSet_ValueID_t param_id, uint32 value, uint8 chan_num)
+void CF_GetSetParamCmd(bool is_set, CF_GetSet_ValueID_t param_id, uint32 value, uint8 chan_num)
 {
     CF_ConfigTable_t *config;
-    int               acc;
+    CFE_Status_t      status = CF_ERROR;
     bool              valid_set;
     struct
     {
-        void * ptr;
-        uint32 size;
-        int (*fn)(uint32, uint8 chan_num);
+        void  *ptr;
+        size_t size;
+        CF_ChanAction_Status_t (*fn)(uint32, uint8 chan_num);
     } item;
 
-    acc       = -1; /* -1 means to reject */
     valid_set = false;
     config    = CF_AppData.config_table;
     memset(&item, 0, sizeof(item));
@@ -974,7 +1074,7 @@ void CF_CmdGetSetParam(uint8 is_set, CF_GetSet_ValueID_t param_id, uint32 value,
         case CF_GetSet_ValueID_outgoing_file_chunk_size:
             item.ptr  = &config->outgoing_file_chunk_size;
             item.size = sizeof(config->outgoing_file_chunk_size);
-            item.fn   = CF_CmdValidateChunkSize;
+            item.fn   = CF_ValidateChunkSizeCmd;
             break;
         case CF_GetSet_ValueID_ack_limit:
             item.ptr  = &config->chan[chan_num].ack_limit;
@@ -991,7 +1091,7 @@ void CF_CmdGetSetParam(uint8 is_set, CF_GetSet_ValueID_t param_id, uint32 value,
         case CF_GetSet_ValueID_chan_max_outgoing_messages_per_wakeup:
             item.ptr  = &config->chan[chan_num].max_outgoing_messages_per_wakeup;
             item.size = sizeof(config->chan[chan_num].max_outgoing_messages_per_wakeup);
-            item.fn   = CF_CmdValidateMaxOutgoing;
+            item.fn   = CF_ValidateMaxOutgoingCmd;
             break;
         default:
             break;
@@ -999,39 +1099,48 @@ void CF_CmdGetSetParam(uint8 is_set, CF_GetSet_ValueID_t param_id, uint32 value,
 
     if (item.size == 0)
     {
-        CFE_EVS_SendEvent(CF_EID_ERR_CMD_GETSET_PARAM, CFE_EVS_EventType_ERROR,
-                          "CF: invalid configuration parameter id %d received", param_id);
+        CFE_EVS_SendEvent(CF_CMD_GETSET_PARAM_ERR_EID,
+                          CFE_EVS_EventType_ERROR,
+                          "CF: invalid configuration parameter id %d received",
+                          param_id);
     }
     else if (chan_num >= CF_NUM_CHANNELS)
     {
-        CFE_EVS_SendEvent(CF_EID_ERR_CMD_GETSET_CHAN, CFE_EVS_EventType_ERROR,
-                          "CF: invalid configuration channel id %d received", chan_num);
+        CFE_EVS_SendEvent(CF_CMD_GETSET_CHAN_ERR_EID,
+                          CFE_EVS_EventType_ERROR,
+                          "CF: invalid configuration channel id %d received",
+                          chan_num);
     }
     else if (is_set)
     {
         if (item.fn)
         {
-            if (!item.fn(value, chan_num))
+            if (CF_ChanAction_Status_IS_SUCCESS(item.fn(value, chan_num)))
             {
-                valid_set = 1;
+                valid_set = true;
             }
             else
             {
-                CFE_EVS_SendEvent(CF_EID_ERR_CMD_GETSET_VALIDATE, CFE_EVS_EventType_ERROR,
-                                  "CF: validation for parameter id %d failed", param_id);
+                CFE_EVS_SendEvent(CF_CMD_GETSET_VALIDATE_ERR_EID,
+                                  CFE_EVS_EventType_ERROR,
+                                  "CF: validation for parameter id %d failed",
+                                  param_id);
             }
         }
         else
         {
-            valid_set = 1;
+            valid_set = true;
         }
 
         if (valid_set)
         {
-            acc = 0;
+            status = CFE_SUCCESS;
 
-            CFE_EVS_SendEvent(CF_EID_INF_CMD_GETSET1, CFE_EVS_EventType_INFORMATION,
-                              "CF: setting parameter id %d to %lu", param_id, (unsigned long)value);
+            CFE_EVS_SendEvent(CF_CMD_GETSET1_INF_EID,
+                              CFE_EVS_EventType_INFORMATION,
+                              "CF: setting parameter id %d to %lu",
+                              param_id,
+                              (unsigned long)value);
 
             /* Store value based on its size */
             if (item.size == sizeof(uint32))
@@ -1051,7 +1160,7 @@ void CF_CmdGetSetParam(uint8 is_set, CF_GetSet_ValueID_t param_id, uint32 value,
     }
     else
     {
-        acc = 0;
+        status = CFE_SUCCESS;
 
         /* Read value depending on its size */
         if (item.size == sizeof(uint32))
@@ -1068,17 +1177,20 @@ void CF_CmdGetSetParam(uint8 is_set, CF_GetSet_ValueID_t param_id, uint32 value,
             value = *((const uint8 *)item.ptr);
         }
 
-        CFE_EVS_SendEvent(CF_EID_INF_CMD_GETSET2, CFE_EVS_EventType_INFORMATION, "CF: parameter id %d = %lu", param_id,
+        CFE_EVS_SendEvent(CF_CMD_GETSET2_INF_EID,
+                          CFE_EVS_EventType_INFORMATION,
+                          "CF: parameter id %d = %lu",
+                          param_id,
                           (unsigned long)value);
     }
 
-    if (acc == 0)
+    if (status == CFE_SUCCESS)
     {
-        ++CF_AppData.hk.counters.cmd;
+        ++CF_AppData.hk.Payload.counters.cmd;
     }
     else
     {
-        ++CF_AppData.hk.counters.err;
+        ++CF_AppData.hk.Payload.counters.err;
     }
 }
 
@@ -1088,10 +1200,13 @@ void CF_CmdGetSetParam(uint8 is_set, CF_GetSet_ValueID_t param_id, uint32 value,
  * See description in cf_cmd.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-void CF_CmdSetParam(CFE_SB_Buffer_t *msg)
+CFE_Status_t CF_SetParamCmd(const CF_SetParamCmd_t *msg)
 {
-    CF_SetParamCmd_t *cmd = (CF_SetParamCmd_t *)msg;
-    CF_CmdGetSetParam(1, cmd->key, cmd->value, cmd->chan_num);
+    const CF_SetParam_Payload_t *cmd = &msg->Payload;
+
+    CF_GetSetParamCmd(true, cmd->key, cmd->value, cmd->chan_num);
+
+    return CFE_SUCCESS;
 }
 
 /*----------------------------------------------------------------
@@ -1100,10 +1215,13 @@ void CF_CmdSetParam(CFE_SB_Buffer_t *msg)
  * See description in cf_cmd.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-void CF_CmdGetParam(CFE_SB_Buffer_t *msg)
+CFE_Status_t CF_GetParamCmd(const CF_GetParamCmd_t *msg)
 {
-    CF_GetParamCmd_t *cmd = (CF_GetParamCmd_t *)msg;
-    CF_CmdGetSetParam(0, cmd->key, 0, cmd->chan_num);
+    const CF_GetParam_Payload_t *cmd = &msg->Payload;
+
+    CF_GetSetParamCmd(false, cmd->key, 0, cmd->chan_num);
+
+    return CFE_SUCCESS;
 }
 
 /*----------------------------------------------------------------
@@ -1112,28 +1230,32 @@ void CF_CmdGetParam(CFE_SB_Buffer_t *msg)
  * See description in cf_cmd.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-void CF_CmdEnableEngine(CFE_SB_Buffer_t *msg)
+CFE_Status_t CF_EnableEngineCmd(const CF_EnableEngineCmd_t *msg)
 {
     if (!CF_AppData.engine.enabled)
     {
         if (CF_CFDP_InitEngine() == CFE_SUCCESS)
         {
-            CFE_EVS_SendEvent(CF_EID_INF_CMD_ENABLE_ENGINE, CFE_EVS_EventType_INFORMATION, "CF: enabled CFDP engine");
-            ++CF_AppData.hk.counters.cmd;
+            CFE_EVS_SendEvent(CF_CMD_ENABLE_ENGINE_INF_EID, CFE_EVS_EventType_INFORMATION, "CF: enabled CFDP engine");
+            ++CF_AppData.hk.Payload.counters.cmd;
         }
         else
         {
-            CFE_EVS_SendEvent(CF_EID_ERR_CMD_ENABLE_ENGINE, CFE_EVS_EventType_ERROR,
+            CFE_EVS_SendEvent(CF_CMD_ENABLE_ENGINE_ERR_EID,
+                              CFE_EVS_EventType_ERROR,
                               "CF: failed to re-initialize and enable CFDP engine");
-            ++CF_AppData.hk.counters.err;
+            ++CF_AppData.hk.Payload.counters.err;
         }
     }
     else
     {
-        CFE_EVS_SendEvent(CF_EID_ERR_CMD_ENG_ALREADY_ENA, CFE_EVS_EventType_ERROR,
+        CFE_EVS_SendEvent(CF_CMD_ENG_ALREADY_ENA_INF_EID,
+                          CFE_EVS_EventType_INFORMATION,
                           "CF: received enable engine command while engine already enabled");
-        ++CF_AppData.hk.counters.err;
+        ++CF_AppData.hk.Payload.counters.cmd;
     }
+
+    return CFE_SUCCESS;
 }
 
 /*----------------------------------------------------------------
@@ -1142,114 +1264,53 @@ void CF_CmdEnableEngine(CFE_SB_Buffer_t *msg)
  * See description in cf_cmd.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-void CF_CmdDisableEngine(CFE_SB_Buffer_t *msg)
+CFE_Status_t CF_DisableEngineCmd(const CF_DisableEngineCmd_t *msg)
 {
     if (CF_AppData.engine.enabled)
     {
         CF_CFDP_DisableEngine();
-        CFE_EVS_SendEvent(CF_EID_INF_CMD_DISABLE_ENGINE, CFE_EVS_EventType_INFORMATION, "CF: disabled CFDP engine");
-        ++CF_AppData.hk.counters.cmd;
+        CFE_EVS_SendEvent(CF_CMD_DISABLE_ENGINE_INF_EID, CFE_EVS_EventType_INFORMATION, "CF: disabled CFDP engine");
     }
     else
     {
-        CFE_EVS_SendEvent(CF_EID_ERR_CMD_ENG_ALREADY_DIS, CFE_EVS_EventType_ERROR,
+        CFE_EVS_SendEvent(CF_CMD_ENG_ALREADY_DIS_INF_EID,
+                          CFE_EVS_EventType_INFORMATION,
                           "CF: received disable engine command while engine already disabled");
-        ++CF_AppData.hk.counters.err;
     }
+
+    ++CF_AppData.hk.Payload.counters.cmd;
+
+    return CFE_SUCCESS;
 }
 
 /*----------------------------------------------------------------
  *
  * Application-scope internal function
- * See description in cf_cmd.h for argument/return detail
+ * See description in cf_app.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-void CF_ProcessGroundCommand(CFE_SB_Buffer_t *msg)
+CFE_Status_t CF_SendHkCmd(const CF_SendHkCmd_t *msg)
 {
-    static void (*const fns[CF_NUM_COMMANDS])(CFE_SB_Buffer_t *) = {
-        CF_CmdNoop,        /* CF_NOOP_CC */
-        CF_CmdReset,       /* CF_RESET_CC */
-        CF_CmdTxFile,      /* CF_TX_FILE_CC */
-        CF_CmdPlaybackDir, /* CF_PLAYBACK_DIR_CC */
-        CF_CmdFreeze,      /* CF_FREEZE_CC */
-        CF_CmdThaw,        /* CF_THAW_CC */
-        CF_CmdSuspend,     /* CF_SUSPEND_CC */
-        CF_CmdResume,      /* CF_RESUME_CC */
-        CF_CmdCancel,      /* CF_CANCEL_CC */
-        CF_CmdAbandon,     /* CF_ABANDON_CC */
-        CF_CmdSetParam,    /* CF_SET_MIB_PARAM_CC */
-        CF_CmdGetParam,    /* CF_GET_MIB_PARAM_CC */
-        NULL,
-        NULL,
-        NULL,
-        CF_CmdWriteQueue,     /* CF_WRITE_QUEUE_CC */
-        CF_CmdEnableDequeue,  /* CF_ENABLE_DEQUEUE_CC */
-        CF_CmdDisableDequeue, /* CF_DISABLE_DEQUEUE_CC */
-        CF_CmdEnablePolldir,  /* CF_ENABLE_DIR_POLLING_CC */
-        CF_CmdDisablePolldir, /* CF_DISABLE_DIR_POLLING_CC */
-        NULL,
-        CF_CmdPurgeQueue,    /* CF_PURGE_QUEUE_CC */
-        CF_CmdEnableEngine,  /* CF_ENABLE_ENGINE_CC */
-        CF_CmdDisableEngine, /* CF_DISABLE_ENGINE_CC */
-    };
+    CFE_SB_TimeStampMsg(CFE_MSG_PTR(CF_AppData.hk.TelemetryHeader));
+    /* return value ignored */ CFE_SB_TransmitMsg(CFE_MSG_PTR(CF_AppData.hk.TelemetryHeader), true);
 
-    static const uint16 expected_lengths[CF_NUM_COMMANDS] = {
-        sizeof(CF_NoArgsCmd_t),      /* CF_NOOP_CC */
-        sizeof(CF_UnionArgsCmd_t),   /* CF_RESET_CC */
-        sizeof(CF_TxFileCmd_t),      /* CF_TX_FILE_CC */
-        sizeof(CF_PlaybackDirCmd_t), /* CF_PLAYBACK_DIR_CC */
-        sizeof(CF_UnionArgsCmd_t),   /* CF_FREEZE_CC */
-        sizeof(CF_UnionArgsCmd_t),   /* CF_THAW_CC */
-        sizeof(CF_TransactionCmd_t), /* CF_SUSPEND_CC */
-        sizeof(CF_TransactionCmd_t), /* CF_RESUME_CC */
-        sizeof(CF_TransactionCmd_t), /* CF_CANCEL_CC */
-        sizeof(CF_TransactionCmd_t), /* CF_ABANDON_CC */
-        sizeof(CF_SetParamCmd_t),    /* CF_SET_MIB_PARAM_CC */
-        sizeof(CF_GetParamCmd_t),    /* CF_GET_MIB_PARAM_CC */
-        0,
-        0,
-        0,
-        sizeof(CF_WriteQueueCmd_t), /* CF_WRITE_QUEUE_CC */
-        sizeof(CF_UnionArgsCmd_t),  /* CF_ENABLE_DEQUEUE_CC */
-        sizeof(CF_UnionArgsCmd_t),  /* CF_DISABLE_DEQUEUE_CC */
-        sizeof(CF_UnionArgsCmd_t),  /* CF_ENABLE_DIR_POLLING_CC */
-        sizeof(CF_UnionArgsCmd_t),  /* CF_DISABLE_DIR_POLLING_CC */
-        0,
-        sizeof(CF_UnionArgsCmd_t), /* CF_PURGE_QUEUE_CC */
-        sizeof(CF_NoArgsCmd_t),    /* CF_ENABLE_ENGINE_CC */
-        sizeof(CF_NoArgsCmd_t),    /* CF_DISABLE_ENGINE_CC */
-    };
+    /* This is also used to check tables */
+    CF_CheckTables();
 
-    CFE_MSG_FcnCode_t cmd = 0;
-    size_t            len = 0;
+    return CFE_SUCCESS;
+}
 
-    CFE_MSG_GetFcnCode(&msg->Msg, &cmd);
+/*----------------------------------------------------------------
+ *
+ * Application-scope internal function
+ * See description in cf_app.h for argument/return detail
+ *
+ *-----------------------------------------------------------------*/
+CFE_Status_t CF_WakeupCmd(const CF_WakeupCmd_t *msg)
+{
+    CFE_ES_PerfLogEntry(CF_PERF_ID_CYCLE_ENG);
+    CF_CFDP_CycleEngine();
+    CFE_ES_PerfLogExit(CF_PERF_ID_CYCLE_ENG);
 
-    if (cmd < CF_NUM_COMMANDS)
-    {
-        CFE_MSG_GetSize(&msg->Msg, &len);
-
-        /* first, verify command length */
-        if (len == expected_lengths[cmd])
-        {
-            /* if valid, process command */
-            if (fns[cmd])
-            {
-                fns[cmd](msg);
-            }
-        }
-        else
-        {
-            CFE_EVS_SendEvent(CF_EID_ERR_CMD_GCMD_LEN, CFE_EVS_EventType_ERROR,
-                              "CF: invalid ground command length for command 0x%02x, expected %d got %zd", cmd,
-                              expected_lengths[cmd], len);
-            ++CF_AppData.hk.counters.err;
-        }
-    }
-    else
-    {
-        CFE_EVS_SendEvent(CF_EID_ERR_CMD_GCMD_CC, CFE_EVS_EventType_ERROR,
-                          "CF: invalid ground command packet cmd_code=0x%02x", cmd);
-        ++CF_AppData.hk.counters.err;
-    }
+    return CFE_SUCCESS;
 }

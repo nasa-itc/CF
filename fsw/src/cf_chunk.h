@@ -50,17 +50,17 @@ typedef struct CF_ChunkList
 {
     CF_ChunkIdx_t count;      /**< \brief number of chunks currently in the array */
     CF_ChunkIdx_t max_chunks; /**< \brief maximum number of chunks allowed in the list (allocation size) */
-    CF_Chunk_t *  chunks;     /**< \brief chunk list array */
+    CF_Chunk_t   *chunks;     /**< \brief chunk list array */
 } CF_ChunkList_t;
 
 /**
  * @brief Function for use with CF_ChunkList_ComputeGaps()
  *
  * @param cs Pointer to the CF_ChunkList_t object
- * @param c  Pointer to the chunk being currently processed
+ * @param chunk  Pointer to the chunk being currently processed
  * @param opaque Opaque pointer passed through from initial call
  */
-typedef void (*CF_ChunkList_ComputeGapFn_t)(const CF_ChunkList_t *cs, const CF_Chunk_t *c, void *opaque);
+typedef void (*CF_ChunkList_ComputeGapFn_t)(const CF_ChunkList_t *cs, const CF_Chunk_t *chunk, void *opaque);
 
 /**
  * @brief Selects the larger of the two passed-in offsets
@@ -176,8 +176,12 @@ const CF_Chunk_t *CF_ChunkList_GetFirstChunk(const CF_ChunkList_t *chunks);
  *
  * @returns The number of computed gaps.
  */
-uint32 CF_ChunkList_ComputeGaps(const CF_ChunkList_t *chunks, CF_ChunkIdx_t max_gaps, CF_ChunkSize_t total,
-                                CF_ChunkOffset_t start, CF_ChunkList_ComputeGapFn_t compute_gap_fn, void *opaque);
+uint32 CF_ChunkList_ComputeGaps(const CF_ChunkList_t       *chunks,
+                                CF_ChunkIdx_t               max_gaps,
+                                CF_ChunkSize_t              total,
+                                CF_ChunkOffset_t            start,
+                                CF_ChunkList_ComputeGapFn_t compute_gap_fn,
+                                void                       *opaque);
 
 /************************************************************************/
 /** @brief Erase a range of chunks.
@@ -278,7 +282,7 @@ int CF_Chunks_CombinePrevious(CF_ChunkList_t *chunks, CF_ChunkIdx_t i, const CF_
  * @retval 0 if not combined
  *
  */
-int CF_Chunks_CombineNext(CF_ChunkList_t *chunks, CF_ChunkIdx_t i, const CF_Chunk_t *chunk);
+CFE_Status_t CF_Chunks_CombineNext(CF_ChunkList_t *chunks, CF_ChunkIdx_t i, const CF_Chunk_t *chunk);
 
 /************************************************************************/
 /** @brief Finds the smallest size out of all chunks.

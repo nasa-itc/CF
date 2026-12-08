@@ -18,26 +18,28 @@
  ************************************************************************/
 
 /**
- * \file
- *  The CF Application Table Definitions header file
+ * @file
+ *   Specification for the CFS CFDP (CF) table related
+ *   constant definitions.
+ *
+ * @note
+ *   These Macro definitions have been put in this file (instead of
+ *   cf_tbl.h). DO NOT PUT ANY TYPEDEFS OR
+ *   STRUCTURE DEFINITIONS IN THIS FILE!
+ *   ADD THEM TO cf_tbl.h IF NEEDED!
  */
+#ifndef DEFAULT_CF_TBLDEFS_H
+#define DEFAULT_CF_TBLDEFS_H
 
-#ifndef CF_TBLDEFS_H
-#define CF_TBLDEFS_H
-
-#include <cf_platform_cfg.h>
-#include <cf_extern_typedefs.h>
+#include "cf_mission_cfg.h"
+#include "cf_extern_typedefs.h"
 
 /**
  * \brief Configuration entry for directory polling
  */
 typedef struct CF_PollDir
 {
-    uint32 interval_sec; /**<
-                          * \brief number of seconds to wait before trying a new directory.
-                          *
-                          * Must be >0 or slot is inactive.
-                          */
+    uint32 interval_sec; /**< \brief number of seconds to wait before trying a new directory */
 
     uint8           priority;   /**< \brief priority to use when placing transactions on the pending queue */
     CF_CFDP_Class_t cfdp_class; /**< \brief the CFDP class to send */
@@ -61,36 +63,27 @@ typedef struct CF_ChannelConfig
     uint32 nak_timer_s;        /**< \brief Non-acknowledge timer in seconds */
     uint32 inactivity_timer_s; /**< \brief Inactivity timer in seconds */
 
-    uint8 ack_limit; /**< number of times to retry ACK (for ex, send fin and wait for fin-ack) */
+    uint8 ack_limit; /**< number of times to retry ACK (for ex, send FIN and wait for fin-ack) */
     uint8 nak_limit; /**< number of times to retry NAK before giving up (resets on a single response */
 
     CFE_SB_MsgId_Atom_t mid_input;  /**< \brief msgid integer value for incoming messages */
     CFE_SB_MsgId_Atom_t mid_output; /**< \brief msgid integer value for outgoing messages */
 
-    uint16 pipe_depth_input; /**< \brief depth of pipe to receive incoming pdu */
+    uint16 pipe_depth_input; /**< \brief depth of pipe to receive incoming PDU */
 
     CF_PollDir_t polldir[CF_MAX_POLLING_DIR_PER_CHAN]; /**< \brief Configuration for polled directories */
 
     char  sem_name[OS_MAX_API_NAME]; /**< \brief name of throttling semaphore in TO */
     uint8 dequeue_enabled;           /**< \brief if 1, then the channel will make pending transactions active */
+    char  move_dir[OS_MAX_PATH_LEN]; /**< \brief Move directory if not empty */
 } CF_ChannelConfig_t;
 
-/**
- * \brief Top-level CFDP configuration structure
+/*
+ * Previously, the entire definition of the CF table was in this file, now it is split.
+ * For backward compatibility with existing CF table definitions, include the other part here.
  */
-typedef struct CF_ConfigTable
-{
-    uint32 ticks_per_second;             /**< \brief expected ticks per second to cfdp app */
-    uint32 rx_crc_calc_bytes_per_wakeup; /**< \brief max number of bytes per wakeup to calculate
-                                          * r2 crc for recvd file (must be 1024-byte aligned)
-                                          */
+#ifndef CF_OMIT_DEPRECATED
+#include "cf_tblstruct.h"
+#endif
 
-    CF_EntityId_t local_eid; /**< \brief the local entity ID of the CF app */
-
-    CF_ChannelConfig_t chan[CF_NUM_CHANNELS]; /**< \brief Channel configuration */
-
-    uint16 outgoing_file_chunk_size;      /**< maximum size of outgoing file data PDUs */
-    char   tmp_dir[CF_FILENAME_MAX_PATH]; /**< directory to put temp files */
-} CF_ConfigTable_t;
-
-#endif /* !CF_TBLDEFS_H */
+#endif

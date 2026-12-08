@@ -18,6 +18,12 @@ set(APP_SRC_FILES
   fsw/src/cf_utils.c
 )
 
+if (CFE_EDS_ENABLED)
+  list(APPEND APP_SRC_FILES fsw/src/cf_eds_dispatch.c)
+else()
+  list(APPEND APP_SRC_FILES fsw/src/cf_dispatch.c)
+endif()
+
 # Create the app module
 add_cfe_app(cf ${APP_SRC_FILES})
 

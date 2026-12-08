@@ -19,7 +19,7 @@
 
 /**
  * @file
- *  @brief Stubs file for the CF Application main cfdp engine and pdu parsing file
+ *  @brief Stubs file for the CF Application main CFDP engine and PDU parsing file
  *
  *  This file contains two sets of functions. The first is what is needed
  *  to deal with CFDP PDUs. Specifically validating them for correctness
@@ -32,7 +32,7 @@
 #include "cfe.h"
 #include "cf_verify.h"
 #include "cf_app.h"
-#include "cf_events.h"
+#include "cf_eventids.h"
 #include "cf_perfids.h"
 #include "cf_cfdp_sbintf.h"
 #include "cf_utils.h"

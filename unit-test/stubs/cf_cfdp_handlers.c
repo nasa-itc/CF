@@ -19,7 +19,7 @@
 
 /**
  * @file
- *  @brief Stubs file for the CF Application main cfdp engine and pdu parsing file
+ *  @brief Stubs file for the CF Application main CFDP engine and PDU parsing file
  *
  *  This file contains two sets of functions. The first is what is needed
  *  to deal with CFDP PDUs. Specifically validating them for correctness
@@ -32,7 +32,7 @@
 #include "cfe.h"
 #include "cf_verify.h"
 #include "cf_app.h"
-#include "cf_events.h"
+#include "cf_eventids.h"
 #include "cf_perfids.h"
 #include "cf_cfdp.h"
 #include "cf_utils.h"
@@ -70,7 +70,7 @@ void UT_DefaultHandler_CF_CFDP_ConstructPduHeader(void *UserObj, UT_EntryKey_t F
 void UT_DefaultHandler_CF_CFDP_TxFile(void *UserObj, UT_EntryKey_t FuncKey, const UT_StubContext_t *Context)
 {
     CF_CFDP_TxFile_context_t *ctxt = UT_CF_GetContextBuffer(FuncKey, CF_CFDP_TxFile_context_t);
-    const char *              ptr;
+    const char               *ptr;
 
     if (ctxt)
     {
@@ -95,7 +95,7 @@ void UT_DefaultHandler_CF_CFDP_TxFile(void *UserObj, UT_EntryKey_t FuncKey, cons
 void UT_DefaultHandler_CF_CFDP_PlaybackDir(void *UserObj, UT_EntryKey_t FuncKey, const UT_StubContext_t *Context)
 {
     CF_CFDP_PlaybackDir_context_t *ctxt = UT_CF_GetContextBuffer(FuncKey, CF_CFDP_PlaybackDir_context_t);
-    const char *                   ptr;
+    const char                    *ptr;
 
     if (ctxt)
     {
@@ -123,8 +123,8 @@ void UT_DefaultHandler_CF_CFDP_ResetTransaction(void *UserObj, UT_EntryKey_t Fun
 
     if (ctxt)
     {
-        ctxt->t            = UT_Hook_GetArgValueByName(Context, "t", CF_Transaction_t *);
-        ctxt->keep_history = UT_Hook_GetArgValueByName(Context, "keep_history", int);
+        ctxt->txn          = UT_Hook_GetArgValueByName(Context, "txn", CF_Transaction_t *);
+        ctxt->keep_history = UT_Hook_GetArgValueByName(Context, "keep_history", bool);
     }
 }
 
@@ -140,6 +140,6 @@ void UT_DefaultHandler_CF_CFDP_CancelTransaction(void *UserObj, UT_EntryKey_t Fu
 
     if (ctxt)
     {
-        *ctxt = UT_Hook_GetArgValueByName(Context, "t", CF_Transaction_t *);
+        *ctxt = UT_Hook_GetArgValueByName(Context, "txn", CF_Transaction_t *);
     }
 }
