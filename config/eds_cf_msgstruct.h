@@ -19,31 +19,18 @@
 
 /**
  * @file
- *  The CF Application Message IDs header file
+ *   Specification for the CFS CFDP (CF) Command and Telemetry packet definition file.
+ *
+ * @note
+ *   Constants and enumerated types related to these message structures
+ *   are defined in cf_msgdefs.h.
  */
+#ifndef EDS_CF_MSGSTRUCT_H
+#define EDS_CF_MSGSTRUCT_H
 
-#ifndef CF_MSGIDS_H
-#define CF_MSGIDS_H
+/************************************************************************
+ * Includes
+ ************************************************************************/
+#include "cf_eds_typedefs.h"
 
-/**
- * \defgroup cfscfcmdmid CFS CFDP Command Message IDs
- * \{
- */
-
-#define CF_CMD_MID     (0x18B3) /**< \brief Message ID for commands */
-#define CF_SEND_HK_MID (0x18B4) /**< \brief Message ID to request housekeeping telemetry */
-#define CF_WAKE_UP_MID (0x18B5) /**< \brief Message ID for waking up the processing cycle */
-
-/**\}*/
-
-/**
- * \defgroup cfscftlmmid CFS CFDP Telemetry Message IDs
- * \{
- */
-
-#define CF_HK_TLM_MID  (0x08B0) /**< \brief Message ID for housekeeping telemetry */
-#define CF_EOT_TLM_MID (0x08B3) /**< \brief Message ID for end of transaction telemetry */
-
-/**\}*/
-
-#endif /* !CF_MSGIDS_H */
+#endif

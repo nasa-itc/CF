@@ -28,6 +28,20 @@
 
 /*
  * ----------------------------------------------------
+ * Generated stub function for CF_AppInit()
+ * ----------------------------------------------------
+ */
+CFE_Status_t CF_AppInit(void)
+{
+    UT_GenStub_SetupReturnBuffer(CF_AppInit, CFE_Status_t);
+
+    UT_GenStub_Execute(CF_AppInit, Basic, NULL);
+
+    return UT_GenStub_GetReturnValue(CF_AppInit, CFE_Status_t);
+}
+
+/*
+ * ----------------------------------------------------
  * Generated stub function for CF_AppMain()
  * ----------------------------------------------------
  */
@@ -48,52 +62,16 @@ void CF_CheckTables(void)
 
 /*
  * ----------------------------------------------------
- * Generated stub function for CF_HkCmd()
- * ----------------------------------------------------
- */
-void CF_HkCmd(void)
-{
-    UT_GenStub_Execute(CF_HkCmd, Basic, NULL);
-}
-
-/*
- * ----------------------------------------------------
- * Generated stub function for CF_Init()
- * ----------------------------------------------------
- */
-int32 CF_Init(void)
-{
-    UT_GenStub_SetupReturnBuffer(CF_Init, int32);
-
-    UT_GenStub_Execute(CF_Init, Basic, NULL);
-
-    return UT_GenStub_GetReturnValue(CF_Init, int32);
-}
-
-/*
- * ----------------------------------------------------
- * Generated stub function for CF_ProcessMsg()
- * ----------------------------------------------------
- */
-void CF_ProcessMsg(CFE_SB_Buffer_t *msg)
-{
-    UT_GenStub_AddParam(CF_ProcessMsg, CFE_SB_Buffer_t *, msg);
-
-    UT_GenStub_Execute(CF_ProcessMsg, Basic, NULL);
-}
-
-/*
- * ----------------------------------------------------
  * Generated stub function for CF_TableInit()
  * ----------------------------------------------------
  */
-int32 CF_TableInit(void)
+CFE_Status_t CF_TableInit(void)
 {
-    UT_GenStub_SetupReturnBuffer(CF_TableInit, int32);
+    UT_GenStub_SetupReturnBuffer(CF_TableInit, CFE_Status_t);
 
     UT_GenStub_Execute(CF_TableInit, Basic, NULL);
 
-    return UT_GenStub_GetReturnValue(CF_TableInit, int32);
+    return UT_GenStub_GetReturnValue(CF_TableInit, CFE_Status_t);
 }
 
 /*
@@ -101,23 +79,13 @@ int32 CF_TableInit(void)
  * Generated stub function for CF_ValidateConfigTable()
  * ----------------------------------------------------
  */
-int32 CF_ValidateConfigTable(void *tbl_ptr)
+CFE_Status_t CF_ValidateConfigTable(void *tbl_ptr)
 {
-    UT_GenStub_SetupReturnBuffer(CF_ValidateConfigTable, int32);
+    UT_GenStub_SetupReturnBuffer(CF_ValidateConfigTable, CFE_Status_t);
 
     UT_GenStub_AddParam(CF_ValidateConfigTable, void *, tbl_ptr);
 
     UT_GenStub_Execute(CF_ValidateConfigTable, Basic, NULL);
 
-    return UT_GenStub_GetReturnValue(CF_ValidateConfigTable, int32);
-}
-
-/*
- * ----------------------------------------------------
- * Generated stub function for CF_WakeUp()
- * ----------------------------------------------------
- */
-void CF_WakeUp(void)
-{
-    UT_GenStub_Execute(CF_WakeUp, Basic, NULL);
+    return UT_GenStub_GetReturnValue(CF_ValidateConfigTable, CFE_Status_t);
 }

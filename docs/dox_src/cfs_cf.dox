@@ -13,6 +13,7 @@
      <LI> \subpage cfscfeventspg
      <LI> \subpage cfscfcons
      <LI> \subpage cfscffaqs
+     <LI> \subpage cfscflessons
   </UL>
 **/
 
@@ -24,7 +25,7 @@
   This document provides a design and operational overview along with a complete specification
   for the commands and telemetry associated with the CFS CFDP (CF) application software.
 
-  The document is intended primarily for users of the software (operations personal, test
+  The document is intended primarily for users of the software (operations personnel, test
   engineers, and maintenance personnel).  The deployment guide section, is intended for mission
   developers when deploying and configuring the CF application software for a mission
   flight software build environment.
@@ -99,7 +100,7 @@
 
   CF sends and receives file information and file-data in Protocol Data Units
   (PDUs) that are compliant with the CFDP standard protocol defined in the CCSDS
-  727.0-B-4 Blue Book. The PDUs are transferred to and from the CF application
+  727.0-B-5 Blue Book. The PDUs are transferred to and from the CF application
   via CCSDS packets on the software bus. The system must be configured to get
   the PDU packets from the peer to the software bus (and vice-versa).
 
@@ -110,7 +111,7 @@
 
   The CFS CFDP application is a CFDP implementation written specifically for CFS.
   The goal was bounded, small,
-  time and space efficent implementation of the CFDP features necessary for flight.
+  time and space-efficient implementation of the CFDP features necessary for flight.
   CF implements Class 1 and 2 send and receive, as well as logic to cancel, suspend,
   resume, abandon, freeze, etc.  Messages utilize "zero-copy" software bus buffers.
   CF configuration is mainly through the configuration table.
@@ -130,7 +131,7 @@
   The CF Application has an operational interface consisting of one table, two
   different telemetry messages and twenty commands.
 
-  CF is an event driven, single threaded application that wakes up when one of
+  CF is an event-driven, single-threaded application that wakes up when one of
   the following four messages are received on its software bus pipe. Ground
   command, Housekeeping Request command, Incoming PDU or the Wake-up command.
   The Wake-up command tells CF to do file transaction processing. This command
@@ -145,9 +146,9 @@
     config for static memory limits and the configuration table for dynamic timing and functionality limits.
   - Much smaller code footprint. CF 3.0 is light-weight flight-only app. It does not provide any ground engine support.
 
-  For simplicity, the examples through-out this document refer to a typical
+  For simplicity, the examples throughout this document refer to a typical
   operational scenario whereby the peer to the CF application is located on the
-  ground. The CF applications knows only of incoming file transactions and
+  ground. The CF application knows only of incoming file transactions and
   outgoing file transactions. The terms uplink, downlink and playback are
   often used, but only apply when the peer is located on the ground. CF may be
   configured to have more than one peer. One peer may be located onboard the
@@ -164,7 +165,7 @@
   <H2> Initialization </H2>
 
   CF initialization is the same for Power On Resets and Processor Resets.
-  Standard application initialization activites are performed such as status and
+  Standard application initialization activities are performed such as status and
   tracking initialization, message initialization and subscription, table
   initialization and registering with event services.
 
@@ -174,7 +175,7 @@
 
   -# Send any pending message required for RX transaction
   -# Re-send any message required for TX transaction if timer expired (for example,
-     send EOF, or re-send EOF if ack timer expired)
+     send EOF, or re-send EOF if ACK timer expired)
   -# Send a filedata PDU in response to a NAK request. Per wakeup, one will be sent
      per each transaction in the TX wait state.
   -# Once all TX wait transactions have processed their needs to send, the currently
@@ -196,7 +197,7 @@
    When/if the metadata is received for that transaction, OS_mv is used to transition
    the temporary file to the desired destination location.  Note that OS_mv attempts
    a rename first (faster but does not work across file systems), and if that
-   fails then attempts a copy/delete (slower).  Due to this the most efficent
+   fails then attempts a copy/delete (slower).  Due to this the most efficient
    temporary directory configuration is for it to be on the same file system as the
    destination.  Note that currently this only impacts class 2 RX with an out
    of order metadata packet, but there's future work being considered to
@@ -208,9 +209,9 @@
 
   The CF application has a single internal core referred to as the engine. The
   engine is capable of transmitting and receiving a configurable number of
-  transactions simultaneously.The engine builds outgoing Protocol Data Units
+  transactions simultaneously. The engine builds outgoing Protocol Data Units
   (PDUs) and interprets the incoming PDUs. It handles all details regarding the
-  CFDP standard protocol which is defined in the CCSDS 727.0-B-4 Blue Book. The
+  CFDP standard protocol which is defined in the CCSDS 727.0-B-5 Blue Book. The
   engine processes the file transactions when it is 'cycled'. The number of
   engine cycles per wake up is a configuration parameter defined in the table.
   At most one PDU will be sent on a single engine cycle.
@@ -331,7 +332,7 @@
   moved to the active queue when the transaction begins. After the transaction
   is complete the queue entry is moved to the history queue. The queues may be
   viewed by command at any time. The pending queue reads may be enabled or
-  disabled at anytime. Each channel has a dedicated throttling semaphore, peer
+  disabled at any time. Each channel has a dedicated throttling semaphore, peer
   entity ID, message ID for outgoing PDUs and a configurable number of polling
   directories. File output transactions may occur simultaneously on different
   channels. The engine processes all active outgoing transactions in a
@@ -397,16 +398,24 @@
   When files are found in a polling directory that is enabled, the files are
   automatically queued by CF for output. The polling rate is configurable and
   each channel has a configurable number of polling directories.  Each polling
-  directory has an enable, a class setting, a priority setting, a preserve
-  setting and a destination directory. When enabled, CF will periodically check
-  the polling directories for files. When a file is found, CF will place the
-  file information on the pending queue if it is closed and not already on the
-  queue and not currently active. All polling directories are checked at the
-  same frequency which is defined by the table parameter
-  NumWakeupsPerPollDirChk. Setting this parameter to one will cause CF to check
-  the polling directories at the fastest possible rate, every time it receives a
-  'wake-up' command. Checking polling directories is a processor-intensive
-  effort, it is best to keep the polling rate as low as possible.
+  directory has an enable, a class setting, a priority setting, a destination 
+  directory. When enabled, CF will periodically check the polling directories 
+  for files. When a file is found, CF will place the file information on the 
+  pending queue if it is closed and not already on the queue and not currently 
+  active. All polling directories are checked at the same frequency which is 
+  defined by the table parameter NumWakeupsPerPollDirChk. Setting this parameter 
+  to one will cause CF to check the polling directories at the fastest possible 
+  rate, every time it receives a 'wake-up' command. Checking polling directories 
+  is a processor-intensive effort, it is best to keep the polling rate as low as 
+  possible.
+
+  <H2> Failed Transmit and directory use </H2>
+   
+  Currently, the fail directory is used only to store class 2 TX files that failed 
+  during transmission from a polling directory. When a file fails during transmission 
+  from a polling directory, it is deleted from the polling directory to prevent an 
+  infinite loop and moved to the fail directory. However, if a file fails during a 
+  class 2 TX outside of a polling directory, the file will not be deleted.
 
   <H2> Efficiency </H2>
 
@@ -443,7 +452,7 @@
   the transaction begins, then moves to the history queue when the transaction is
   complete.
 
-  The history queue has a sliding window affect. When the queue is full and a
+  The history queue has a sliding window effect. When the queue is full and a
   new transaction needs to be added, the oldest transaction will be removed,
   making room for the new transaction.
 
@@ -451,21 +460,18 @@
   configuration table. When the queue entry is 'pushed-off' the history queue,
   the memory for the queue will be available.
 
-  For incoming file transactions, CF uses a statically allocated buffer for the
-  incoming pdu. The size of this buffer is defined by the platform configuration
-  parameter, CF_MAX_PDU_SIZE. The incoming PDU's are copied from the Software Bus
-  into this buffer and then passed to the engine.
+  For incoming file transactions, CF writes file data from the incoming packet
+  directly to the file without the use of an internal buffer.  Incoming transaction
+  size is limited by the underlying transport layer.
 
-  For outgoing file transactions, the engine uses a statically allocated buffer for
-  PDUs. The size of this buffer is defined by platform configuration parameter,
-  CF_MAX_PDU_SIZE. The engine informs the CF app when it has a PDU
-  ready to go out. In response to this, the CF app checks with the downlink app
-  (e.g. TO) to see if it is ready to receive a PDU. This is done by the CF app
-  trying to 'take' the throttling semaphore defined in the CF configuration
-  table. If the CF app successfully 'takes' the semaphore, it gives a green
-  light to the engine and the PDU is then released by the engine and sent to the
-  software bus via the zero-copy delivery mode. There is a green light counter
-  and a red light counter for each output channel in telemetry.
+  For outgoing file transactions CF requests a buffer from SB sized for
+  CF_MAX_PDU_SIZE, the CCSDS header size, and CF_PDU_ENCAPSULATION_EXTRA_TRAILING_BYTES.
+  Outgoing packets are then filed up to this maximum value for transmission.  Note
+  the maximum outgoing size can also be limited by the table or set parameter command
+  for outgoing_file_chunk_size.
+
+  Generation of packets can be flow controlled via a throttling semaphore
+  defined in the CF configuration table.
 
   Prev: \ref cfscfovrdsn <BR>
   Next: \ref cfscfdg
@@ -478,8 +484,12 @@
 
   <H2> Configuration </H2>
   CF uses two sets of configuration parameters: compile-time configurable parameters
-  in the cf_platform_cfg.h file and run-time configurable parameters in the cf_def_cfg.c
-  file.  Most parameters are included in the cf_def_cfg.c file for maximum flexibility.
+  in the cf_platform_cfg.h file and run-time configurable parameters in the cf_def_config.c
+  file.  Most parameters are included in the cf_def_config.c file for maximum flexibility.
+
+  cf_platform_cfg.h uses macro definitions for configurable options, while cf_def_config.c
+  uses a table. cf_def_config.c parameters can be accessed using the get/set functions
+  CF_GetParamCmd() and CF_SetParamCmd().
 
   CF expects to receive a CF_WAKEUP_MID message from the SCH (scheduler) app at a fixed
   rate. The number of wakeups per second is reflected in the configuration table. This
@@ -487,10 +497,10 @@
 
   <H3> Channels </H3>
 
-  CF version 3.0 has a concept of "channels" which have their own
-  configuration. The channel configuration is done in the cf_def_cfg and allows
-  message IDs for incoming and outgoing PDUs to be unique per channel. Each channel can be
-  configured with polling directories as well.
+  CF version 3.0 has a concept of "channels" which have their own configuration. The
+  channel configuration is done in the cf_def_config.c file and allows message IDs for
+  incoming and outgoing PDUs to be unique per channel. Each channel can be configured with
+  polling directories as well.
 
   <H3> Flow Control </H3>
 
@@ -610,55 +620,56 @@
      *       - 4 = down counters
      typedef union CF_UnionArgs_Payload
      {
-         uint32 dword;    
-         uint16 hword[2]; 
-         uint8  byte[4];  
+         uint32 dword;
+         uint16 hword[2];
+         uint8  byte[4];
      }
 CF_UnionArgs_Payload_t;
 \endverbatim
 
     The command parameter byte[0] identifies which category of counters to
-        reset.counters.The value should be set to one of five possible values defined in the reset enumeration.
+        reset.counters. The value should be set to one of five possible values defined in the reset enumeration.
 
   \verbatim typedef enum {
-            CF_Reset_all     = 0, 
-            CF_Reset_command = 1, 
-            CF_Reset_fault   = 2, 
-            CF_Reset_up      = 3, 
-            CF_Reset_down    = 4  
+            CF_Reset_all     = 0,
+            CF_Reset_command = 1,
+            CF_Reset_fault   = 2,
+            CF_Reset_up      = 3,
+            CF_Reset_down    = 4
         } CF_Reset_t;
   \endverbatim
 
 
 
   <H2> Transmit File Command </H2>
-    
+
   The CF Transmit File command is sent to CF using message ID #CF_CMD_MID with
   command code #CF_TX_FILE_CC.
-  
+
   This command is used to queue a file to be sent by the CF application. To
   'transmit' a file means to output, or send a file.
-  
+
   When the command is executed successfully, the command counter will increment
   and an event will be generated.
-  
+
   If the command is not successful, the command error counter will increment and
-  an error event will be generated indicating the reason for failure.
+  an error event will be generated indicating the reason for failure. File will 
+  not be deleted if the 'transmit' failed (unless in an polling directories). 
 
   \verbatim
   typedef struct CF_TxFileCmd
   {
-      CFE_MSG_CommandHeader_t cmd_header;                        
-      uint8                   cfdp_class;                        
-      uint8                   keep;                              
-      uint8                   chan_num;                          
-      uint8                   priority;                          
-      CF_EntityId_t           dest_id;                           
-      char                    src_filename[CF_FILENAME_MAX_LEN]; 
-      char                    dst_filename[CF_FILENAME_MAX_LEN]; 
+      CFE_MSG_CommandHeader_t cmd_header;
+      uint8                   cfdp_class;
+      uint8                   keep;
+      uint8                   chan_num;
+      uint8                   priority;
+      CF_EntityId_t           dest_id;
+      char                    src_filename[CF_FILENAME_MAX_LEN];
+      char                    dst_filename[CF_FILENAME_MAX_LEN];
   } CF_TxFileCmd_t;
   \endverbatim
-  
+
   The first parameter, \c cfdp_class, identifies whether the file will be transferred
   using #CF_CFDP_CLASS_1 or #CF_CFDP_CLASS_2. For Class 1 transfers, CF will send the data
   once and expect no feedback from the peer. Class 2 transfers are more reliable
@@ -668,22 +679,22 @@ CF_UnionArgs_Payload_t;
   or preserved by CF after the transfer successfully completes. To have the file
   deleted by CF, set this parameter to zero. If this parameter is set to one,
   the file will not be deleted. Regardless of the setting, if the file-transfer
-  is not successful the file will not be deleted. 
-  
+  is not successful the file will not be deleted.
+
   The third parameter, \c chan_num, specifies the output channel in which the
   file will be sent. The value range for this parameter is 0 to
   (#CF_NUM_CHANNELS - 1). #CF_NUM_CHANNELS is specified in the
   CF platform configuration file.
-    
+
   The fourth parameter, \c priority, specifies where the file is placed on the
-  pending queue. High priority files are placed at the front of the queue. A 
+  pending queue. High priority files are placed at the front of the queue. A
   value of zero is the highest priority. A value of 255 is the lowest priority.
-    
+
   The fifth parameter, \c src_filename, specifies the path name and filename to
   send. This parameter is a string with max size equal to #CF_FILENAME_MAX_LEN
   bytes. The src_filename must be an existing file. The string must begin
   with a forward slash, have no spaces and be properly terminated.
-  
+
   The last parameter, \c dst_filename, specifies the destination path name and
   filename. This parameter is a string with max size equal to #CF_FILENAME_MAX_LEN
   bytes. This parameter is delivered to the peer so that the peer knows
@@ -693,19 +704,19 @@ CF_UnionArgs_Payload_t;
   string is not NULL, CF requires that it is properly terminated and contains no
   spaces. This parameter can be used to rename the file after it's received at
   the destination.
-  
-  
-  
+
+
+
   <H2> Playback Directory Command </H2>
-  
+
   The CF Playback Directory command is sent to CF using message ID #CF_CMD_MID
   with command code #CF_PLAYBACK_DIR_CC.  The command causes an event message
   to be generated. This command is used to queue the files that are located
   in the specified directory at the time the command is received.
-  
+
   If the command is not successful, the command error counter will increment and
   an error event will be generated indicating the reason for failure.
-  
+
   To 'playback' a directory means to send all files in that directory. To queue
   the files for sending, the class must be 1 or 2, the channel must be in-use,
   the files must be closed and not be active or pending, the preserve parameter
@@ -713,22 +724,22 @@ CF_UnionArgs_Payload_t;
   properly terminated. The src_filename must begin and end with a forward slash. All
   possible values for Priority are valid. A priority value of zero is the
   highest priority.
-      
+
   \verbatim
   typedef CF_TxFileCmd_t CF_PlaybackDirCmd_t;
   typedef struct CF_TxFileCmd
   {
-      CFE_MSG_CommandHeader_t cmd_header;                        
-      uint8                   cfdp_class;                        
-      uint8                   keep;                              
-      uint8                   chan_num;                          
-      uint8                   priority;                          
-      CF_EntityId_t           dest_id;                           
-      char                    src_filename[CF_FILENAME_MAX_LEN]; 
-      char                    dst_filename[CF_FILENAME_MAX_LEN]; 
+      CFE_MSG_CommandHeader_t cmd_header;
+      uint8                   cfdp_class;
+      uint8                   keep;
+      uint8                   chan_num;
+      uint8                   priority;
+      CF_EntityId_t           dest_id;
+      char                    src_filename[CF_FILENAME_MAX_LEN];
+      char                    dst_filename[CF_FILENAME_MAX_LEN];
   } CF_TxFileCmd_t;
   \endverbatim
-    
+
   The first parameter, \c cfdp_class, identifies whether the files will be
   transferred using #CF_CFDP_CLASS_1 or #CF_CFDP_CLASS_2. For Class 1 transfers, CF will
   send the data once and expect no feedback from the peer. Class 2 transfers are
@@ -739,138 +750,136 @@ CF_UnionArgs_Payload_t;
   or preserved by CF after the transfer successfully completes. To have the
   files deleted by CF, set this parameter to zero. If this parameter is set to
   one, the file will not be deleted. Regardless of the setting, if the
-  file-transfer is not successful the file will not be deleted. 
+  file-transfer is not successful the file will not be deleted.
 
   The third parameter, \c chan_num, specifies the output channel in which the files
   will be sent. All files in the directory will be sent on the specified
   channel. The value range for this parameter is 0 to (#CF_NUM_CHANNELS
   - 1). #CF_NUM_CHANNELS is specified in the CF platform configuration
   file.
-  
+
   The fourth parameter, \c priority, specifies where the files are placed on the
   pending queue. All files in the directory will be queued with the given
   priority. High priority files are placed at the front of the queue. A value of
   zero is the highest priority. A value of 255 is the lowest priority.
-    
+
   The fifth parameter, \c src_filename, specifies the path name where the files are
   located. The string must have no spaces, be properly terminated and have a
   forward slash as the last character. This parameter is a string with max size
   equal to #CF_FILENAME_MAX_LEN characters.
-  
+
   The last parameter, \c dst_filename, specifies where the files are to be stored
   after they are received by the peer. This parameter is a string with max size
   equal to #CF_FILENAME_MAX_LEN bytes. This parameter is delivered to the peer so
   that the peer knows where to store the file. The peer engine dictates the requirements
   of this string. The CF application allows this string to be NULL in which case the
-  peer engine will store the incoming files in the default directory. If the string 
+  peer engine will store the incoming files in the default directory. If the string
   is not NULL, CF requires that it is properly terminated, contains no spaces and ends
-  with a forward slash. There is no way to rename the files at the destination as in 
+  with a forward slash. There is no way to rename the files at the destination as in
   the Playback File command.
 
-  
+
   <H2> Freeze Command </H2>
-  
+
   The CF Freeze command is sent to CF using message ID #CF_CMD_MID with command
   code #CF_FREEZE_CC. The freeze command has no command parameters. This command
   is used to freeze all transactions. The freeze command should be applied to
-  both the source and destination peers at nearly the same time. 
-  
+  both the source and destination peers at nearly the same time.
+
   When the command is executed successfully, the command counter is incremented
   and an event message will be generated. This event message is an
   'Informational' type and is NOT filtered by default. If the command is not successful,
   the command error counter will increment and an error event will be generated
   indicating the reason for failure.
-   
- 
+
+
   <H2> Thaw Command </H2>
-  
+
   The CF Thaw command is sent to CF using message ID #CF_CMD_MID with command
   code #CF_THAW_CC. The thaw command has no command parameters. This command is
   used to thaw all transactions that were commanded to 'freeze' earlier. The
   thaw command should be applied to both the source and destination peers at
   nearly the same time.
-  
+
   When the command is executed successfully, the command counter is incremented
   and an event message will be generated. This event message is an
   'Informational' type and is NOT filtered by default. If the command is not successful,
   the command error counter will increment and an error event will be generated
   indicating the reason for failure.
 
-  
+
   <H2> Suspend Command </H2>
-  
+
   The CF Suspend command is sent to CF using message ID #CF_CMD_MID with command
   code #CF_SUSPEND_CC. This command is used to suspend one or all transactions.
   The suspend command has one command parameter that indicates what transaction
   to suspend. See details below.  The suspend command should be applied to both
-  the source and destination peers at nearly the same time.  
-  
+  the source and destination peers at nearly the same time.
+
   When the command is executed successfully, the command counter is incremented
   and an event message will be generated. This event message is an
   'Informational' type and is NOT filtered by default. If the command is not successful,
   the command error counter will increment and an error event will be generated
   indicating the reason for failure.
-  
+
   NOTE: Suspending an outgoing transaction before EOF is sent, will pause the
   flow of PDUs on that channel. This happens because the next file is started
   when the current file EOF is sent. If a user wishes to stop the current transaction
   (before the EOF is sent) and still allow the next pending file to begin, the
   current transaction should be cancelled (or abandoned) in lieu of being
-  suspended. Canceling is always a better option than abandoning. 
-  
-  NOTE: When a suspended transaction is cancelled, the cancel does not take 
-  affect until the transaction is resumed.
+  suspended. Canceling is always a better option than abandoning.
 
-  \verbatim 
-  typedef struct CF_TransactionCmd
+  NOTE: When a suspended transaction is cancelled, the cancel does not take
+  effect until the transaction is resumed.
+
+  \verbatim
+  typedef struct CF_Transaction_Payload
   {
-      CFE_MSG_CommandHeader_t cmd_header; 
-      CF_TransactionSeq_t     ts;         
-      CF_EntityId_t           eid;        
-      uint8                   chan;       
-      uint8                   spare[3];   
-  } CF_TransactionCmd_t;
+      CF_TransactionSeq_t     ts;
+      CF_EntityId_t           eid;
+      uint8                   chan;
+      uint8                   spare[3];
+  } CF_Transaction_Payload_t;
 
   \endverbatim
 
   The \c ts parameter specifies the transaction sequence number to suspend.
   The \c eid parameter specifies the entity id used in the transaction.
   The \c chan parameter can specify a single channel, all channels, or the channel
-  corresponding to the transaction sequence number.  
-    
-  
+  corresponding to the transaction sequence number.
+
+
   <H2> Resume Command </H2>
-  
+
   The CF Resume command is sent to CF using message ID #CF_CMD_MID with command
   code #CF_RESUME_CC. This command is used to resume a suspended transaction or
   all transactions. The resume command has one command parameter that indicates
   what transaction to resume. See details below.  The resume command should be
   applied to both the source and destination peers at nearly the same time.
-  
+
   When the command is executed successfully, the command counter is incremented
   and an event message will be generated. This event message is an
   'Informational' type and is NOT filtered by default. If the command is not successful,
   the command error counter will increment and an error event will be generated
   indicating the reason for failure.
 
-  \verbatim 
-  typedef struct CF_TransactionCmd
+  \verbatim
+  typedef struct CF_Transaction_Payload
   {
-      CFE_MSG_CommandHeader_t cmd_header; 
-      CF_TransactionSeq_t     ts;         
-      CF_EntityId_t           eid;        
-      uint8                   chan;       
-      uint8                   spare[3];   
-  } CF_TransactionCmd_t;
+      CF_TransactionSeq_t     ts;
+      CF_EntityId_t           eid;
+      uint8                   chan;
+      uint8                   spare[3];
+  } CF_Transaction_Payload_t;
 
   \endverbatim
 
   The \c ts parameter specifies the transaction sequence number to resume.
   The \c eid parameter specifies the entity id used in the transaction.
   The \c chan parameter can specify a single channel, all channels, or the channel
-  corresponding to the transaction sequence number.  
-    
-  
+  corresponding to the transaction sequence number.
+
+
   <H2> Cancel Command </H2>
 
   The CF Cancel command is sent to CF using message ID #CF_CMD_MID with command
@@ -880,7 +889,7 @@ CF_UnionArgs_Payload_t;
   to the source entity only. For example, uplink transactions should be
   cancelled at the ground engine. The CF application should not receive a cancel
   command in this case. The CF application will learn of the cancel request
-  through the protocol messages. Downlink transactions and outgoing transactions 
+  through the protocol messages. Downlink transactions and outgoing transactions
   (with respect to CF)  should be cancelled by sending this CF cancel command.
 
   When the command is executed successfully, the command counter is incremented
@@ -888,157 +897,155 @@ CF_UnionArgs_Payload_t;
   'Informational' type and is NOT filtered by default. If the command is not successful,
   the command error counter will increment and an error event will be generated
   indicating the reason for failure.
-  
-  NOTE: If a Cancel command is received by CF on an outgoing transaction that 
-  is suspended, the cancel does not take affect until the transaction is 
-  resumed.  
+
+  NOTE: If a Cancel command is received by CF on an outgoing transaction that
+  is suspended, the cancel does not take effect until the transaction is
+  resumed.
 
 
-  \verbatim 
-  typedef struct CF_TransactionCmd
+  \verbatim
+  typedef struct CF_Transaction_Payload
   {
-      CFE_MSG_CommandHeader_t cmd_header; 
-      CF_TransactionSeq_t     ts;         
-      CF_EntityId_t           eid;        
-      uint8                   chan;       
-      uint8                   spare[3];   
-  } CF_TransactionCmd_t;
+      CF_TransactionSeq_t     ts;
+      CF_EntityId_t           eid;
+      uint8                   chan;
+      uint8                   spare[3];
+  } CF_Transaction_Payload_t;
 
   \endverbatim
 
   The \c ts parameter specifies the transaction sequence number to cancel.
   The \c eid parameter specifies the entity id used in the transaction.
   The \c chan parameter can specify a single channel, all channels, or the channel
-  corresponding to the transaction sequence number.  
+  corresponding to the transaction sequence number.
 
-  
+
   <H2> Abandon Command </H2>
-  
+
   The CF Abandon command is sent to CF using message ID #CF_CMD_MID with command
   code #CF_ABANDON_CC. This command is used to abandon a transaction or all
   transactions. The abandon command has one command parameter that indicates
   what transaction to abandon. See details below.  The abandon command should be
-  applied to both the source and destination peers at nearly the same time. 
+  applied to both the source and destination peers at nearly the same time.
 
   When the command is executed successfully, the command counter is incremented
-  and an event message will be generated. This event message is an 'Informational' 
+  and an event message will be generated. This event message is an 'Informational'
   type and is NOT filtered by default.
-  
-  If the command is not successful, the command error counter will increment and 
+
+  If the command is not successful, the command error counter will increment and
   an error event will be generated indicating the reason for failure.
   When the command is executed successfully, the command counter is incremented
   and an event message will be generated. This event message is an
   'Informational' type and is NOT filtered by default. If the command is not successful,
   the command error counter will increment and an error event will be generated
   indicating the reason for failure.
-  
+
   NOTE: Unlike the cancel command, if a suspended transaction is abandoned, the
   transaction will be abandoned at the time the abandon command is received.
   Likewise, if a frozen transaction is abandoned, the transaction will be
   abandoned when the abandoned cmd is received.
-    
-  \verbatim 
-  typedef struct CF_TransactionCmd
+
+  \verbatim
+  typedef struct CF_Transaction_Payload
   {
-      CFE_MSG_CommandHeader_t cmd_header; 
-      CF_TransactionSeq_t     ts;         
-      CF_EntityId_t           eid;        
-      uint8                   chan;       
-      uint8                   spare[3];   
-  } CF_TransactionCmd_t;
+      CF_TransactionSeq_t     ts;
+      CF_EntityId_t           eid;
+      uint8                   chan;
+      uint8                   spare[3];
+  } CF_Transaction_Payload_t;
 
   \endverbatim
 
   The \c ts parameter specifies the transaction sequence number to abandon.
   The \c eid parameter specifies the entity id used in the transaction.
   The \c chan parameter can specify a single channel, all channels, or the channel
-  corresponding to the transaction sequence number.  
-  
-  
-  
+  corresponding to the transaction sequence number.
+
+
+
   <H2> Set MIB Parameter Command </H2>
-  
+
   The CF Set MIB Parameter command is sent to CF using message ID #CF_CMD_MID
-  with command code #CF_SET_MIB_PARAM_CC. This command is used to change the
+  with command code #CF_SET_PARAM_CC. This command is used to change the
   flight engine Message Information Base (MIB). The MIB is a term used in the
   CCSDS blue book that can be interpreted as the engine configuration
   parameters. The command has two command parameters, Param indicates which
-  parameter to change, and Value indicates the new setting. 
-  
+  parameter to change, and Value indicates the new setting.
+
   When the command is executed successfully, the command counter is incremented
-  and an event message will be generated displaying the parameter values received. 
+  and an event message will be generated displaying the parameter values received.
   This event message is an 'Informational' type and is NOT filtered by default.
-  
+
   If the command is not successful, the command error counter will increment and
   an error event will be generated indicating the reason for failure.
-    
+
   This command may be used to change any flight MIB parameter.
-  
-  NOTE: Changing these parameters will change the actual table values, thereby 
+
+  NOTE: Changing these parameters will change the actual table values, thereby
   changing the checksum of the CF configuration table.
-      
-  \verbatim 
+
+  \verbatim
   typedef struct CF_SetParamCmd
   {
-      CFE_MSG_CommandHeader_t cmd_header; 
-      uint32                  value;      
-      uint8                   key;        
-      uint8                   chan_num;   
-      uint8                   spare[2];   
+      CFE_MSG_CommandHeader_t cmd_header;
+      uint32                  value;
+      uint8                   key;
+      uint8                   chan_num;
+      uint8                   spare[2];
   } CF_SetParamCmd_t;
 
   \endverbatim
 
   The \c value parameter specifies the new value of the engine
   parameter.
-    
+
   The \c key parameter specifies which engine parameter to set.
-  
+
   The \c chan_num parameter specifies the channel number to set.
-    
-  
+
+
   <H2> Get MIB Parameter Command </H2>
-  
+
   The CF Set MIB Parameter command is sent to CF using message ID #CF_CMD_MID
-  with command code #CF_GET_MIB_PARAM_CC. This command is used to view a single
+  with command code #CF_GET_PARAM_CC. This command is used to view a single
   Message Information Base (MIB) parameter. The MIB is a term used in the CCSDS
-  blue book that can be interpreted as the engine configuration parameters. 
-    
+  blue book that can be interpreted as the engine configuration parameters.
+
   The command has two command parameter, key indicates which parameter to
   view and the channel number specifies the channel configuration to use.
   The parameter given and its current setting will be displayed in the event.
-  
+
   When the command is executed successfully, the command counter is incremented
-  and an event message will be generated displaying the given parameter value 
-  and the current setting for that parameter. This event message is an 'Informational' 
-  type and is NOT filtered by default. 
-  
+  and an event message will be generated displaying the given parameter value
+  and the current setting for that parameter. This event message is an 'Informational'
+  type and is NOT filtered by default.
+
   If the command is not successful, the command error counter will increment and
   an error event will be generated indicating the reason for failure.
-      
-  This command may be used to view any flight MIB parameter.  
-     
-  \verbatim 
+
+  This command may be used to view any flight MIB parameter.
+
+  \verbatim
   typedef struct CF_GetParamCmd
   {
-      CFE_MSG_CommandHeader_t cmd_header; 
-      uint8                   key;        
-      uint8                   chan_num;   
+      CFE_MSG_CommandHeader_t cmd_header;
+      uint8                   key;
+      uint8                   chan_num;
   } CF_GetParamCmd_t;
 
   \endverbatim
-    
+
   The \c key parameter specifies which engine parameter to get.
-  
+
   The \c chan_num parameter specifies the channel number to get the data from.
-    
-    
+
+
   <H2> Write Queue Information Command </H2>
-  
+
 
   The CF Write Queue Information command is sent to CF using message ID
-#CF_CMD_MID with command code #CF_WRITE_QUEUE_CC.  
-  
+#CF_CMD_MID with command code #CF_WRITE_QUEUE_CC.
+
   This command is used to write the contents of a single queue to a file. CF has
   a pending, queue, an active queue and a history queue for each output channel.
   CF also has an active queue and a history queue for incoming transactions.
@@ -1047,121 +1054,121 @@ CF_UnionArgs_Payload_t;
   and an event message will be generated.
 
   If the command is not successful, the command error counter will increment and
-  an error event will be generated indicating the reason for failure.  
-    
+  an error event will be generated indicating the reason for failure.
+
   \verbatim
   typedef struct CF_WriteQueueCmd
   {
-      CFE_MSG_CommandHeader_t cmd_header; 
-      uint8                   type;       
-      uint8                   chan;       
-      uint8                   queue;      
-      uint8                   spare;      
+      CFE_MSG_CommandHeader_t cmd_header;
+      uint8                   type;
+      uint8                   chan;
+      uint8                   queue;
+      uint8                   spare;
 
-      char filename[CF_FILENAME_MAX_LEN]; 
+      char filename[CF_FILENAME_MAX_LEN];
   } CF_WriteQueueCmd_t;
 
   \endverbatim
-  
-  The first parameter, \c type, specifies the queue type. The queue type may be 
+
+  The first parameter, \c type, specifies the queue type. The queue type may be
   uplink (incoming), or downlink (outgoing), or both,
 
   The second parameter, \c chan, is necessary only if the type parameter is set
   to a value of two (downlink). If the Type parameter is set to a value of one
-  (uplink), the code does not read this parameter. Chan specifies the downlink 
-  channel that owns the queue. The value range for this parameter is 0 to 
-  (#CF_NUM_CHANNELS - 1). #CF_NUM_CHANNELS is specified in the 
+  (uplink), the code does not read this parameter. Chan specifies the downlink
+  channel that owns the queue. The value range for this parameter is 0 to
+  (#CF_NUM_CHANNELS - 1). #CF_NUM_CHANNELS is specified in the
   CF platform configuration file.
-  
-  The third parameter, \c queue, identifies which queue contents will be written 
-  to the file. A value of 0 for pending queue, 1 for active and 2 for history.  
-  Because there is no uplink pending queue, a value of zero is not valid when 
-  the Type parameter is set to one (uplink). 
+
+  The third parameter, \c queue, identifies which queue contents will be written
+  to the file. A value of 0 for pending queue, 1 for active and 2 for history.
+  Because there is no uplink pending queue, a value of zero is not valid when
+  the Type parameter is set to one (uplink).
 
   The fourth parameter, \c filename, specifies the name of the file that will
   receive the queue data. This parameter is a string with max size equal to
 #CF_FILENAME_MAX_LEN bytes specified in the CF platform configuration file.
 
-  
+
   <H2> Enable Dequeue Command </H2>
-  
+
   The CF Enable Dequeue command is sent to CF using message ID #CF_CMD_MID with
-  command code #CF_ENABLE_DEQUEUE_CC. 
-  
+  command code #CF_ENABLE_DEQUEUE_CC.
+
   This command is used to enable reading from the pending queue on a particular
   channel. It has one parameter (channel) and is sent when the pending queue
   reads are disabled for that channel. The pending queue holds the names of the
-  files that are waiting to be sent out by CF. This command has no affect on
+  files that are waiting to be sent out by CF. This command has no effect on
   incoming file transactions.
 
   When the command is executed successfully, the command counter is incremented
   and an event message will be generated.
 
   If the command is not successful, the command error counter will increment and
-  an error event will be generated indicating the reason for failure.  
-  
+  an error event will be generated indicating the reason for failure.
+
   \verbatim
        *       Command Structure
        *       #CF_UnionArgs_Payload_t where byte[0] specifies the channel number or all channels
        *       - 255 = all channels
-       *       - else = single channel  
+       *       - else = single channel
        typedef union CF_UnionArgs_Payload
   {
-      uint32 dword;    
-      uint16 hword[2]; 
-      uint8  byte[4];  
+      uint32 dword;
+      uint16 hword[2];
+      uint8  byte[4];
   } CF_UnionArgs_Payload_t;
-  \endverbatim  
+  \endverbatim
 
   The first and only parameter, \c byte[0], specifies which pending queue to enable.
-  Each channel has one pending queue. The value range for this parameter is 0 to 
+  Each channel has one pending queue. The value range for this parameter is 0 to
   255. A value of 255 specifies all channels. All other values are for a single channel.
 
 
   <H2> Disable Dequeue Command </H2>
- 
+
   The CF Enable Dequeue command is sent to CF using message ID #CF_CMD_MID with
-  command code #CF_DISABLE_DEQUEUE_CC. 
-  
+  command code #CF_DISABLE_DEQUEUE_CC.
+
   This command is used to disable reading from the pending queue on a particular
-  channel. It has one parameter (channel) and sent when the user would like to 
-  stop sending files on a particular channel. 
-  
-  NOTE: This command does not stop a file transaction that is in progress on the 
-  specified channel. Use the cancel command to stop a file transaction that is 
+  channel. It has one parameter (channel) and sent when the user would like to
+  stop sending files on a particular channel.
+
+  NOTE: This command does not stop a file transaction that is in progress on the
+  specified channel. Use the cancel command to stop a file transaction that is
   in progress.
-  
+
 
   When the command is executed successfully, the command counter is incremented
-  and the an event message will be generated.
+  and then an event message will be generated.
 
   If the command is not successful, the command error counter will increment and
-  an error event will be generated indicating the reason for failure.  
-  
+  an error event will be generated indicating the reason for failure.
+
   \verbatim
        *       Command Structure
        *       #CF_UnionArgs_Payload_t where byte[0] specifies the channel number or all channels
        *       - 255 = all channels
-       *       - else = single channel  
+       *       - else = single channel
 
        typedef union CF_UnionArgs_Payload
   {
-      uint32 dword;    
-      uint16 hword[2]; 
-      uint8  byte[4];  
+      uint32 dword;
+      uint16 hword[2];
+      uint8  byte[4];
   } CF_UnionArgs_Payload_t;
-  \endverbatim  
+  \endverbatim
 
   The first and only parameter, \c byte[0], specifies which pending queue to enable.
-  Each channel has one pending queue. The value range for this parameter is 0 to 
+  Each channel has one pending queue. The value range for this parameter is 0 to
   255. A value of 255 specifies all channels. All other values are for a single channel.
 
 
   <H2> Enable Directory Polling Command </H2>
-  
+
   The CF Enable Directory Polling command is sent to CF using message ID
-#CF_CMD_MID with command code #CF_ENABLE_DIR_POLLING_CC. 
-  
+#CF_CMD_MID with command code #CF_ENABLE_DIR_POLLING_CC.
+
   This command is used to enable one or all polling directories on a particular
   channel. CF will check polling directories for filenames and queue them for
   output, only if the polling directory is enabled. Polling directory processing
@@ -1169,13 +1176,13 @@ CF_UnionArgs_Payload_t;
   and looping through hidden files, closed files and files that have already
   been queued can take a substantial amount of CPU time. It is recommended to
   keep polling directories disabled when they are not actively receiving files.
-  
+
   When the command is executed successfully, the command counter is incremented
-  and an event message will be generated.  
+  and an event message will be generated.
 
   If the command is not successful, the command error counter will increment and
-  an error event will be generated indicating the reason for failure.  
-  
+  an error event will be generated indicating the reason for failure.
+
   \verbatim
      *       Command Structure
      *       #CF_UnionArgs_Payload_t
@@ -1191,29 +1198,29 @@ CF_UnionArgs_Payload_t;
 
      typedef union CF_UnionArgs_Payload
   {
-      uint32 dword;    
-      uint16 hword[2]; 
-      uint8  byte[4];  
+      uint32 dword;
+      uint16 hword[2];
+      uint8  byte[4];
   } CF_UnionArgs_Payload_t;
-  \endverbatim  
+  \endverbatim
 
-  The first parameter, \c byte[0], specifies which channel contains the polling 
-  directory to enable. The value range for this parameter is 0 to 255. A value 
+  The first parameter, \c byte[0], specifies which channel contains the polling
+  directory to enable. The value range for this parameter is 0 to 255. A value
   of 255 specifies all channels. All other values are for a single channel.
-  
+
   The second parameter, \c byte[1], specifies which polling directory to enable. To
   enable all polling directories on a specific channel, set this parameter to
   0xFF. The polling directories are numbered from zero to
   (CF_MAX_POLLING_DIRS_PER_CHAN - 1). CF_MAX_POLLING_DIRS_PER_CHAN is specified
   in the CF platform configuration file. The polling directory number may be obtained
-  by viewing the contents of the CF configuration table.  
-  
+  by viewing the contents of the CF configuration table.
+
 
   <H2> Disable Directory Polling Command </H2>
-  
+
   The CF Enable Directory Polling command is sent to CF using message ID
-#CF_CMD_MID with command code #CF_DISABLE_DIR_POLLING_CC. 
-  
+#CF_CMD_MID with command code #CF_DISABLE_DIR_POLLING_CC.
+
   This command is used to disable one or all polling directories on a particular
   channel. CF will check polling directories for filenames and queue them for
   output, only if the polling directory is enabled. Polling directory processing
@@ -1221,13 +1228,13 @@ CF_UnionArgs_Payload_t;
   and looping through hidden files, closed files and files that have already
   been queued can take a substantial amount of CPU time. It is recommended to
   keep polling directories disabled when they are not actively receiving files.
-  
+
   When the command is executed successfully, the command counter is incremented
-  and and event message will be generated.
+  and an event message will be generated.
 
   If the command is not successful, the command error counter will increment and
-  an error event will be generated indicating the reason for failure.  
-  
+  an error event will be generated indicating the reason for failure.
+
   \verbatim
      *       Command Structure
      *       #CF_UnionArgs_Payload_t
@@ -1243,29 +1250,29 @@ CF_UnionArgs_Payload_t;
 
      typedef union CF_UnionArgs_Payload
   {
-      uint32 dword;    
-      uint16 hword[2]; 
-      uint8  byte[4];  
+      uint32 dword;
+      uint16 hword[2];
+      uint8  byte[4];
   } CF_UnionArgs_Payload_t;
-  \endverbatim  
+  \endverbatim
 
-  The first parameter, \c byte[0], specifies which channel contains the polling 
-  directory to disable. The value range for this parameter is 0 to 255. A value 
+  The first parameter, \c byte[0], specifies which channel contains the polling
+  directory to disable. The value range for this parameter is 0 to 255. A value
   of 255 specifies all channels. All other values are for a single channel.
-  
+
   The second parameter, \c byte[1], specifies which polling directory to disable. To
   disable all polling directories on a specific channel, set this parameter to
   0xFF. The polling directories are numbered from zero to
   (CF_MAX_POLLING_DIRS_PER_CHAN - 1). CF_MAX_POLLING_DIRS_PER_CHAN is specified
   in the CF platform configuration file. The polling directory number may be obtained
-  by viewing the contents of the CF configuration table.  
+  by viewing the contents of the CF configuration table.
 
 
   <H2> Purge Queue Command </H2>
-  
+
   The CF Write Queue Information command is sent to CF using message ID
-#CF_CMD_MID with command code #CF_PURGE_QUEUE_CC.  
-  
+#CF_CMD_MID with command code #CF_PURGE_QUEUE_CC.
+
   This command is used to remove all entries on a single queue. CF has a
   pending queue, an active queue, and a history queue for each channel.
   Only the pending and history queues can be purged.
@@ -1274,7 +1281,7 @@ CF_UnionArgs_Payload_t;
   and an event message will be generated indicating that the node has been removed.
 
   If the command is not successful, the command error counter will increment and
-  an error event will be generated indicating the reason for failure.  
+  an error event will be generated indicating the reason for failure.
 
   \verbatim
      *       Command Structure
@@ -1292,34 +1299,34 @@ CF_UnionArgs_Payload_t;
 
      typedef union CF_UnionArgs_Payload
   {
-      uint32 dword;    
-      uint16 hword[2]; 
-      uint8  byte[4];  
+      uint32 dword;
+      uint16 hword[2];
+      uint8  byte[4];
   } CF_UnionArgs_Payload_t;
-  \endverbatim  
+  \endverbatim
 
   The first parameter, \c byte[0], specifies a single channel id or a value
   indicating all channels.
-      
-  The second parameter, \c byte[1], identifies which queue will be purged. 
-  A value of 0 for pending queue, 1 for history and 2 for both.  
- 
+
+  The second parameter, \c byte[1], identifies which queue will be purged.
+  A value of 0 for pending queue, 1 for history and 2 for both.
+
   <H2> Enable Engine Command </H2>
-  
+
   The CF Enable Engine command is sent to CF using message ID
 #CF_CMD_MID with command code #CF_ENABLE_ENGINE_CC. The command has no
-  command parameters and is used to reinitialize engine and enable processing.  
+  command parameters and is used to reinitialize engine and enable processing.
   Note configuration table updates are not processed while the engine is enabled.
 
 
   <H2> Enable Disable Command </H2>
-  
+
   The CF Enable Engine command is sent to CF using message ID
 #CF_CMD_MID with command code #CF_DISABLE_ENGINE_CC. The command has no
-  command parameters and is used to disable engine processing.  
-  Note configuration table updates can be performed while the engine is disabled, 
-  and when the engine is re-enabled the new configuration will take affect.
-  
+  command parameters and is used to disable engine processing.
+  Note configuration table updates can be performed while the engine is disabled,
+  and when the engine is re-enabled the new configuration will take effect.
+
   Prev: \ref cfscfcfgpg <BR>
   Next: \ref cfscftlmpg
 **/
@@ -1333,29 +1340,29 @@ CF_UnionArgs_Payload_t;
  *
  * \ref cfscftlm
  *
- 
+
   Prev: \ref cfscfcmdspg <BR>
   Next: \ref cfscfeventspg
  */
 
 /**
   \page cfscftlmdesc CFS CFDP Telemetry Descriptions
-  
+
   <H2> CF Housekeeping Telemetry Packet </H2>
-  
+
   The Housekeeping Telemetry packet is sent by CF to the software bus on
   command. When CF receives the CF_SEND_HK_MID command, a packet is constructed
   and sent by CF. CF typically receives this command every four or five seconds.
-  
-  
+
+
   <H2> CF End of Transaction Packet </H2>
-  
-  The End of Transaction packet is sent to the software bus upon completion 
+
+  The End of Transaction packet is sent to the software bus upon completion
   of a file send or receive transaction. A packet with message ID #CF_EOT_TLM_MID is
   constructed and sent by CF. The packet contains information about the last
   completed transaction which includes sequence number, channel, direction, state,
   status, EID, file size, CRC result, and filenames.
-    
+
   Prev: \ref cfscftlmpg <BR>
   Next: \ref cfscftbl
 **/
@@ -1377,16 +1384,16 @@ CF_UnionArgs_Payload_t;
 
   The CF application has one table used for configuration. This table is
   accessed during initialization and updated by CF when changes to the table
-  parameters are made through CF commands or CFE table services. 
-  
+  parameters are made through CF commands or CFE table services.
+
   The table contains default configuration settings. Many table configuration
   settings can be adjusted by command. These adjustments will modify the table
   and are therefore reflected if the table is dumped. These adjustments will
   also change the table checksum. The configuration table is loaded at the time
   the application is started. CF supports table updates during runtime only when
   the engine is disabled.
-      
-  CF utilzes a CFS table for run-time configuration defined by #CF_ConfigTable_t.  The channel
+
+  CF utilizes a CFS table for run-time configuration defined by #CF_ConfigTable_t.  The channel
   configuration is in #CF_ConfigTable_t.chan which contains a polling element defined by
   #CF_PollDir_t.
 
@@ -1401,24 +1408,24 @@ CF_UnionArgs_Payload_t;
   CF is currently limited by the Software Bus performance.  Future work may
   include implementing a point-to-point interface for high speed transfers.
 
-  The CFDP standard CCSDS 727.0-B-4 allows a variety of data-type sizes for
+  The CFDP standard CCSDS 727.0-B-5 allows a variety of data-type sizes for
   Source and Destination Entity ID's, Transaction ID and PDU Header length.
   Currently, this application does not support the following:
   1. an Entity ID length other than the size defined in cf_platform_cfg.h
   2. a transaction ID length other than the size defined in cf_platform_cfg.h
-  3. a PDU header size greater than CF_CFDP_MAX_HEADER_SIZE bytes 
+  3. a PDU header size greater than CF_CFDP_MAX_HEADER_SIZE bytes
 
   The stack size for the CF application must be monitored and must be no less
   than 16384 bytes. Depending on the CF configuration, the stack size may need
-  to be set higher than 16384. The stack size is specified int he cfe_es_startup.scr
+  to be set higher than 16384. The stack size is specified in the cfe_es_startup.scr
   file that is located in the /mission/build/xxx/exe area.
-  
+
   Poll directories must not have subdirectories, otherwise errors will occur
   at put request time.
 
-  All files in polling directories must be closed. 
+  All files in polling directories must be closed.
 
-  The same file cannot be sent on two channels at same time. 
+  The same file cannot be sent on two channels at same time.
 
   Spaces are not allowed in filenames.
 
@@ -1426,33 +1433,33 @@ CF_UnionArgs_Payload_t;
   version of CFS CF application. All outgoing transactions will have the
   segmentation control bit in the meta-data PDU set to - 'Recorded Boundaries
   Not Respected'.
-  
+
   This version of CF does not support keep alive procedures that are detailed in
-  section 4.1.6.5 of CFDP CCSDS 727.0-B-4 Blue Book.
-  
+  section 4.1.6.5 of CFDP CCSDS 727.0-B-5 Blue Book.
+
   Invalid file structures are not supported by this version of the CF
   application. Invalid file structures are described in 4.1.6.1.1.8 of CFDP
-  CCSDS 727.0-B-4 Blue Book and apply only when record boundaries are respected
+  CCSDS 727.0-B-5 Blue Book and apply only when record boundaries are respected
   (see segmentation control above).
 
   Only transmission modes unacknowledged (class 1) and acknowledged (class 2) are
   supported by the CF application.
-  
+
   The CFDP Application will fail on startup if the following conditions are not met:
-  
+
   <UL>
     <LI> Unable to create a Software Bus Pipe  <BR>
     <LI> Unable to subscribe to the CF Command Message  <BR>
     <LI> Unable to subscribe to the CF Housekeeping Request Message  <BR>
     <LI> Unable to register for cFE Event Services  <BR>
     <LI> Unable to register the CF Configuration Table with cFE Table Services  <BR>
-    <LI> Unable to load the CF Configuration Table with a defaut table file  <BR>
+    <LI> Unable to load the CF Configuration Table with a default table file  <BR>
     <LI> Unable to acquire a pointer to the CF Configuration Table  <BR>
   </UL>
-  
+
   Each one of these conditions will generate a unique event message and will cause the CF
   Application to terminate before processing any CF command pipe messages.
-  
+
   Prev: \ref cfscfeventspg <BR>
   Next: \ref cfscffaqs
 
@@ -1462,4 +1469,36 @@ CF_UnionArgs_Payload_t;
   \page cfscffaqs CFS CFDP Frequently Asked Questions
 
   No CF specific FAQ's have been identified/documented.
+
+  Prev: \ref cfscfcons <BR>
+  Next: \ref cfscflessons
+**/
+
+/**
+  \page cfscflessons CFS CFDP Lessons Learned
+
+  These are the lessons learned setting up CF application:
+
+  <UL>
+    <LI> If you get a "PDU too short":</LI>
+      <UL>
+        <LI> The ground system might not be setting the "length" in the CCSDS header correctly. </LI>
+      </UL>
+    <LI> If you get an "EOF PUD too short"  or missing 2 bytes from an uploaded file: </LI>
+      <UL>
+        <LI> The current version of CF does not support PDU CRC. The ground system needs to set the "CRC Flag" to false. </LI>
+      </UL>
+    <LI> If you get a "CRC mismatch for R trans": </LI>
+      <UL>
+        <LI> This is referencing the "checksum" and not the "PDU CRC". </LI>
+        <LI> Make sure you are using the modular checksum calculation (Type 0) in your ground system. </LI>
+        <LI> The PDU can be truncated. Check the "max PDU size" in your CF application and the "max ingest" of the CI application (increase as necessary).
+        Otherwise set the "max file segment" smaller in the ground system. </LI>
+      </UL>
+    <LI> If you get an "inactivity timer expired" after the ground system sends an EOF PDU:</LI>
+      <UL>
+        <LI> If you are sending the file in acknowledge mode, it could be the checksum calculation is taking longer than your "inactivity timer". You can
+        increase the "inactivity timer" or increase the "max number of bytes per wakeup to calculate CRC". </LI>
+      </UL>
+  </UL>
 **/

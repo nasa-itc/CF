@@ -19,7 +19,7 @@
 
 /**
  * @file
- *  @brief Stubs file for the CF Application main cfdp engine and pdu parsing file
+ *  @brief Stubs file for the CF Application main CFDP engine and PDU parsing file
  *
  *  This file contains two sets of functions. The first is what is needed
  *  to deal with CFDP PDUs. Specifically validating them for correctness
@@ -47,6 +47,6 @@
  *-----------------------------------------------------------------*/
 void UT_DefaultHandler_CF_ChunkList_GetFirstChunk(void *UserObj, UT_EntryKey_t FuncKey, const UT_StubContext_t *Context)
 {
-    CF_Chunk_t *c = NULL;
-    UT_Stub_SetReturnValue(FuncKey, c);
+    CF_Chunk_t *chunk = NULL;
+    UT_Stub_SetReturnValue(FuncKey, chunk);
 }

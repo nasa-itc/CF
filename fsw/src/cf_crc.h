@@ -42,31 +42,31 @@ typedef struct CF_Crc
 /** @brief Start a CRC streamable digest.
  *
  * @par Assumptions, External Events, and Notes:
- *       c must not be NULL.
+ *       crc must not be NULL.
  *
- * @param c  CRC object to operate on
+ * @param crc  CRC object to operate on
  */
-void CF_CRC_Start(CF_Crc_t *c);
+void CF_CRC_Start(CF_Crc_t *crc);
 
 /************************************************************************/
-/** @brief Digest a chunk for crc calculation.
+/** @brief Digest a chunk for CRC calculation.
  *
  * @par Description
  *       Does the CRC calculation, and stores an index into the given
  *       4-byte word in case the input was not evenly divisible for 4.
  *
  * @par Assumptions, External Events, and Notes:
- *       c must not be NULL.
+ *       crc must not be NULL.
  *
- * @param c    CRC object to operate on
+ * @param crc    CRC object to operate on
  * @param data Pointer to data to digest
  * @param len  Length of data to digest
  *
  */
-void CF_CRC_Digest(CF_Crc_t *c, const uint8 *data, int len);
+void CF_CRC_Digest(CF_Crc_t *crc, const uint8 *data, size_t len);
 
 /************************************************************************/
-/** @brief Finalize a crc calculation.
+/** @brief Finalize a CRC calculation.
  *
  * @par Description
  *       Checks the index and if it isn't 0, does the final calculations
@@ -74,11 +74,11 @@ void CF_CRC_Digest(CF_Crc_t *c, const uint8 *data, int len);
  *       result field of the structure holds the result.
  *
  * @par Assumptions, External Events, and Notes:
- *       c must not be NULL.
+ *       crc must not be NULL.
  *
- * @param c    CRC object to operate on
+ * @param crc    CRC object to operate on
  *
  */
-void CF_CRC_Finalize(CF_Crc_t *c);
+void CF_CRC_Finalize(CF_Crc_t *crc);
 
 #endif /* !CF_CRC_H */

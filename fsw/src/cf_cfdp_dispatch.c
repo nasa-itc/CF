@@ -20,7 +20,7 @@
 #include "cfe.h"
 #include "cf_verify.h"
 #include "cf_app.h"
-#include "cf_events.h"
+#include "cf_eventids.h"
 #include "cf_perfids.h"
 #include "cf_cfdp.h"
 #include "cf_utils.h"
@@ -37,44 +37,49 @@
  * See description in cf_cfdp_dispatch.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-void CF_CFDP_R_DispatchRecv(CF_Transaction_t *t, CF_Logical_PduBuffer_t *ph,
-                            const CF_CFDP_R_SubstateDispatchTable_t *dispatch, CF_CFDP_StateRecvFunc_t fd_fn)
+void CF_CFDP_R_DispatchRecv(CF_Transaction_t                        *txn,
+                            CF_Logical_PduBuffer_t                  *ph,
+                            const CF_CFDP_R_SubstateDispatchTable_t *dispatch,
+                            CF_CFDP_StateRecvFunc_t                  fd_fn)
 {
-    CF_Assert(t->state_data.r.sub_state < CF_RxSubState_NUM_STATES);
     CF_CFDP_StateRecvFunc_t              selected_handler;
     CF_Logical_PduFileDirectiveHeader_t *fdh;
 
     selected_handler = NULL;
 
-    /* the CF_CFDP_R_SubstateDispatchTable_t is only used with file directive pdu */
+    /* the CF_CFDP_R_SubstateDispatchTable_t is only used with file directive PDU */
     if (ph->pdu_header.pdu_type == 0)
     {
         fdh = &ph->fdirective;
         if (fdh->directive_code < CF_CFDP_FileDirective_INVALID_MAX)
         {
-            if (dispatch->state[t->state_data.r.sub_state] != NULL)
+            if (dispatch->state[txn->state_data.sub_state] != NULL)
             {
-                selected_handler = dispatch->state[t->state_data.r.sub_state]->fdirective[fdh->directive_code];
+                selected_handler = dispatch->state[txn->state_data.sub_state]->fdirective[fdh->directive_code];
             }
         }
         else
         {
-            ++CF_AppData.hk.channel_hk[t->chan_num].counters.recv.spurious;
-            CFE_EVS_SendEvent(CF_EID_ERR_CFDP_R_DC_INV, CFE_EVS_EventType_ERROR,
-                              "CF R%d(%lu:%lu): received pdu with invalid directive code %d for sub-state %d",
-                              (t->state == CF_TxnState_R2), (unsigned long)t->history->src_eid,
-                              (unsigned long)t->history->seq_num, fdh->directive_code, t->state_data.r.sub_state);
+            ++CF_AppData.hk.Payload.channel_hk[txn->chan_num].counters.recv.spurious;
+            CFE_EVS_SendEvent(CF_CFDP_R_DC_INV_ERR_EID,
+                              CFE_EVS_EventType_ERROR,
+                              "CF R%d(%lu:%lu): received PDU with invalid directive code %d for sub-state %d",
+                              CF_CFDP_GetPrintClass(txn),
+                              (unsigned long)txn->history->src_eid,
+                              (unsigned long)txn->history->seq_num,
+                              fdh->directive_code,
+                              txn->state_data.sub_state);
         }
     }
     else
     {
-        if (!CF_TxnStatus_IsError(t->history->txn_stat))
+        if (CF_CFDP_TxnIsOK(txn))
         {
             selected_handler = fd_fn;
         }
         else
         {
-            ++CF_AppData.hk.channel_hk[t->chan_num].counters.recv.dropped;
+            ++CF_AppData.hk.Payload.channel_hk[txn->chan_num].counters.recv.dropped;
         }
     }
 
@@ -84,7 +89,7 @@ void CF_CFDP_R_DispatchRecv(CF_Transaction_t *t, CF_Logical_PduBuffer_t *ph,
      */
     if (selected_handler != NULL)
     {
-        selected_handler(t, ph);
+        selected_handler(txn, ph);
     }
 }
 
@@ -94,13 +99,13 @@ void CF_CFDP_R_DispatchRecv(CF_Transaction_t *t, CF_Logical_PduBuffer_t *ph,
  * See description in cf_cfdp_dispatch.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-void CF_CFDP_S_DispatchRecv(CF_Transaction_t *t, CF_Logical_PduBuffer_t *ph,
+void CF_CFDP_S_DispatchRecv(CF_Transaction_t                            *txn,
+                            CF_Logical_PduBuffer_t                      *ph,
                             const CF_CFDP_S_SubstateRecvDispatchTable_t *dispatch)
 {
-    CF_Assert(t->state_data.s.sub_state < CF_TxSubState_NUM_STATES);
     const CF_CFDP_FileDirectiveDispatchTable_t *substate_tbl;
     CF_CFDP_StateRecvFunc_t                     selected_handler;
-    CF_Logical_PduFileDirectiveHeader_t *       fdh;
+    CF_Logical_PduFileDirectiveHeader_t        *fdh;
 
     /* send state, so we only care about file directive PDU */
     selected_handler = NULL;
@@ -110,7 +115,7 @@ void CF_CFDP_S_DispatchRecv(CF_Transaction_t *t, CF_Logical_PduBuffer_t *ph,
         if (fdh->directive_code < CF_CFDP_FileDirective_INVALID_MAX)
         {
             /* This should be silent (no event) if no handler is defined in the table */
-            substate_tbl = dispatch->substate[t->state_data.s.sub_state];
+            substate_tbl = dispatch->substate[txn->state_data.sub_state];
             if (substate_tbl != NULL)
             {
                 selected_handler = substate_tbl->fdirective[fdh->directive_code];
@@ -118,18 +123,25 @@ void CF_CFDP_S_DispatchRecv(CF_Transaction_t *t, CF_Logical_PduBuffer_t *ph,
         }
         else
         {
-            ++CF_AppData.hk.channel_hk[t->chan_num].counters.recv.spurious;
-            CFE_EVS_SendEvent(CF_EID_ERR_CFDP_S_DC_INV, CFE_EVS_EventType_ERROR,
-                              "CF S%d(%lu:%lu): received pdu with invalid directive code %d for sub-state %d",
-                              (t->state == CF_TxnState_S2), (unsigned long)t->history->src_eid,
-                              (unsigned long)t->history->seq_num, fdh->directive_code, t->state_data.s.sub_state);
+            ++CF_AppData.hk.Payload.channel_hk[txn->chan_num].counters.recv.spurious;
+            CFE_EVS_SendEvent(CF_CFDP_S_DC_INV_ERR_EID,
+                              CFE_EVS_EventType_ERROR,
+                              "CF S%d(%lu:%lu): received PDU with invalid directive code %d for sub-state %d",
+                              CF_CFDP_GetPrintClass(txn),
+                              (unsigned long)txn->history->src_eid,
+                              (unsigned long)txn->history->seq_num,
+                              fdh->directive_code,
+                              txn->state_data.sub_state);
         }
     }
     else
     {
-        CFE_EVS_SendEvent(CF_EID_ERR_CFDP_S_NON_FD_PDU, CFE_EVS_EventType_ERROR,
-                          "CF S%d(%lu:%lu): received non-file directive pdu", (t->state == CF_TxnState_S2),
-                          (unsigned long)t->history->src_eid, (unsigned long)t->history->seq_num);
+        CFE_EVS_SendEvent(CF_CFDP_S_NON_FD_PDU_ERR_EID,
+                          CFE_EVS_EventType_ERROR,
+                          "CF S%d(%lu:%lu): received non-file directive PDU",
+                          CF_CFDP_GetPrintClass(txn),
+                          (unsigned long)txn->history->src_eid,
+                          (unsigned long)txn->history->seq_num);
     }
 
     /* check that there's a valid function pointer. If there isn't,
@@ -140,7 +152,7 @@ void CF_CFDP_S_DispatchRecv(CF_Transaction_t *t, CF_Logical_PduBuffer_t *ph,
      * ignore the received packet and keep chugging along. */
     if (selected_handler)
     {
-        selected_handler(t, ph);
+        selected_handler(txn, ph);
     }
 }
 
@@ -150,50 +162,28 @@ void CF_CFDP_S_DispatchRecv(CF_Transaction_t *t, CF_Logical_PduBuffer_t *ph,
  * See description in cf_cfdp_dispatch.h for argument/return detail
  *
  *-----------------------------------------------------------------*/
-void CF_CFDP_S_DispatchTransmit(CF_Transaction_t *t, const CF_CFDP_S_SubstateSendDispatchTable_t *dispatch)
-{
-    CF_CFDP_StateSendFunc_t selected_handler;
-
-    selected_handler = dispatch->substate[t->state_data.s.sub_state];
-    if (selected_handler != NULL)
-    {
-        selected_handler(t);
-    }
-}
-
-/*----------------------------------------------------------------
- *
- * Application-scope internal function
- * See description in cf_cfdp_dispatch.h for argument/return detail
- *
- *-----------------------------------------------------------------*/
-void CF_CFDP_TxStateDispatch(CF_Transaction_t *t, const CF_CFDP_TxnSendDispatchTable_t *dispatch)
-{
-    CF_CFDP_StateSendFunc_t selected_handler;
-
-    CF_Assert(t->state < CF_TxnState_INVALID);
-    selected_handler = dispatch->tx[t->state];
-    if (selected_handler != NULL)
-    {
-        selected_handler(t);
-    }
-}
-
-/*----------------------------------------------------------------
- *
- * Application-scope internal function
- * See description in cf_cfdp_dispatch.h for argument/return detail
- *
- *-----------------------------------------------------------------*/
-void CF_CFDP_RxStateDispatch(CF_Transaction_t *t, CF_Logical_PduBuffer_t *ph,
+void CF_CFDP_RxStateDispatch(CF_Transaction_t                     *txn,
+                             CF_Logical_PduBuffer_t               *ph,
                              const CF_CFDP_TxnRecvDispatchTable_t *dispatch)
 {
     CF_CFDP_StateRecvFunc_t selected_handler;
+    CF_TxnState_t           state;
 
-    CF_Assert(t->state < CF_TxnState_INVALID);
-    selected_handler = dispatch->rx[t->state];
+    /* The mode must match the txn, transactions cannot change modes mid-stream */
+    if ((!ph->pdu_header.txm_mode) != txn->reliable_mode)
+    {
+        state = CF_TxnState_DROP;
+    }
+    else
+    {
+        state = txn->state;
+    }
+
+    CF_Assert(state < CF_TxnState_INVALID);
+
+    selected_handler = dispatch->rx[state];
     if (selected_handler != NULL)
     {
-        selected_handler(t, ph);
+        selected_handler(txn, ph);
     }
 }

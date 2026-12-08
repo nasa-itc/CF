@@ -29,11 +29,32 @@
 #include "cfe.h"
 
 #include "cf_msg.h"
+#include "cf_tbl.h"
 #include "cf_msgids.h"
 #include "cf_tbldefs.h"
+#include "cf_mission_cfg.h"
 #include "cf_platform_cfg.h"
 #include "cf_cfdp.h"
 #include "cf_clist.h"
+
+/**************************************************************************
+ **
+ ** Macro definitions
+ **
+ **************************************************************************/
+
+/**
+ * \name CF Error Codes
+ * \{
+ */
+#define CF_ERROR                        -1 /**< \brief Generic CF error return code */
+#define CF_PDU_METADATA_ERROR           -2 /**< \brief Invalid metadata PDU */
+#define CF_SHORT_PDU_ERROR              -3 /**< \brief PDU too short */
+#define CF_REC_PDU_FSIZE_MISMATCH_ERROR -4 /**< \brief Receive PDU: EOF file size mismatch */
+#define CF_REC_PDU_BAD_EOF_ERROR        -5 /**< \brief Receive PDU: Invalid EOF packet */
+#define CF_SEND_PDU_NO_BUF_AVAIL_ERROR  -6 /**< \brief Send PDU: No send buffer available, throttling limit reached */
+#define CF_SEND_PDU_ERROR               -7 /**< \brief Send PDU: Send failed */
+/**\}*/
 
 /**
  * @brief The name of the application command pipe for CF
@@ -46,6 +67,17 @@
 #define CF_CHANNEL_PIPE_PREFIX ("CF_CHAN_")
 
 /**
+ * @brief Marker used to flag filenames suspected of being truncated
+ */
+#define CF_FILENAME_TRUNCATED '$'
+
+/*************************************************************************
+ **
+ ** Type definitions
+ **
+ **************************************************************************/
+
+/**
  * @brief The CF application global state structure
  *
  * This contains all variables related to CF application state
@@ -54,9 +86,9 @@ typedef struct
 {
     CF_HkPacket_t hk;
 
-    uint32 run_status;
+    uint32 RunStatus;
 
-    CFE_SB_PipeId_t cmd_pipe;
+    CFE_SB_PipeId_t CmdPipe;
 
     CFE_TBL_Handle_t  config_handle;
     CF_ConfigTable_t *config_table;
@@ -64,21 +96,22 @@ typedef struct
     CF_Engine_t engine;
 } CF_AppData_t;
 
+/**************************************************************************
+ **
+ ** Exported data
+ **
+ **************************************************************************/
+
 /**
  * @brief Singleton instance of the application global data
  */
 extern CF_AppData_t CF_AppData;
 
-/************************************************************************/
-/** @brief Send CF housekeeping packet
- *
- * @par Description
- *      The command to send the CF housekeeping packet
- *
- * @par Assumptions, External Events, and Notes:
- *      None
- */
-void CF_HkCmd(void);
+/**************************************************************************
+ **
+ **  Function Prototypes
+ **
+ **************************************************************************/
 
 /************************************************************************/
 /** @brief Checks to see if a table update is pending, and perform it.
@@ -102,10 +135,10 @@ void CF_CheckTables(void);
  *
  *
  * @retval #CFE_SUCCESS \copydoc CFE_SUCCESS
- * @retval Returns anything else on error.
+ * @retval CFE_STATUS_VALIDATION_FAILURE if the config table fails one of the validation checks
  *
  */
-int32 CF_ValidateConfigTable(void *tbl_ptr);
+CFE_Status_t CF_ValidateConfigTable(void *tbl_ptr);
 
 /************************************************************************/
 /** @brief Load the table on application start
@@ -118,14 +151,14 @@ int32 CF_ValidateConfigTable(void *tbl_ptr);
  * @retval Returns anything else on error.
  *
  */
-int32 CF_TableInit(void);
+CFE_Status_t CF_TableInit(void);
 
 /************************************************************************/
 /** @brief CF app init function
  *
  * @par Description
  *       Initializes all aspects of the CF application. Messages,
- *       pipes, events, table, and the cfdp engine.
+ *       pipes, events, table, and the CFDP engine.
  *
  * @par Assumptions, External Events, and Notes:
  *       This must only be called once.
@@ -135,32 +168,7 @@ int32 CF_TableInit(void);
  * @retval Returns anything else on error.
  *
  */
-int32 CF_Init(void);
-
-/************************************************************************/
-/** @brief CF wakeup function
- *
- * @par Description
- *       Performs a single engine cycle for each wakeup
- *
- * @par Assumptions, External Events, and Notes:
- *       None
- *
- */
-void CF_WakeUp(void);
-
-/************************************************************************/
-/** @brief CF message processing function
- *
- * @par Description
- *       Initializes all aspects of the CF application. Messages,
- *       pipes, events, table, and the cfdp engine.
- *
- * @par Assumptions, External Events, and Notes:
- *       msg must not be NULL.
- *
- */
-void CF_ProcessMsg(CFE_SB_Buffer_t *msg);
+CFE_Status_t CF_AppInit(void);
 
 /************************************************************************/
 /** @brief CF app entry point
